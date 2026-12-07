@@ -7,7 +7,7 @@ from sqlalchemy import select, func
 from core.db import SessionLocal
 from core.models import Team, Match, PredictionEvaluation
 from core.repository import season_options
-from analytics.predictions import calculate_brier_score
+from analytics.predictions import calculate_brier_score, predict_match
 
 
 def render():
@@ -296,6 +296,8 @@ def render():
 
 
         # Nový zápas
+        
+        # Nový zápas
         st.markdown(
             '<div class="ss-divider"></div>'
             '<div class="ss-section-head">'
@@ -365,7 +367,7 @@ def render():
                         "Domácí a hostující tým musí být rozdílné."
                     )
                 else:
-                    db.add(Match(
+                    new_match = Match(
                         season_id=sid,
                         match_date=match_date,
                         home_team_id=team_map[home],
@@ -374,9 +376,62 @@ def render():
                         away_score=int(aws) if played else None,
                         played=played,
                         notes=notes.strip(),
-                    ))
+                    )
+
+                    # Nejdříve bezpečně uložíme zápas.
+                    db.add(new_match)
                     db.commit()
-                    st.success("Zápas byl uložen.")
+
+                    # Predikci vytváříme pouze pro nový neodehraný zápas.
+                    if not played:
+                        try:
+                            # Použijeme pouze historické výsledky
+                            # ze stejné sezóny před datem zápasu.
+                            historical_matches = [
+                                m for m in matches
+                                if m.played
+                                and m.home_score is not None
+                                and m.away_score is not None
+                                and m.match_date < match_date
+                            ]
+
+                            prediction = predict_match(
+                                home_id=new_match.home_team_id,
+                                away_id=new_match.away_team_id,
+                                teams=teams,
+                                matches=historical_matches,
+                            )
+
+                            probabilities = prediction["probabilities"]
+
+                            evaluation = PredictionEvaluation(
+                                match_id=new_match.id,
+                                p_home=probabilities["home"],
+                                p_draw=probabilities["draw"],
+                                p_away=probabilities["away"],
+                                brier_score=None,
+                            )
+
+                            db.add(evaluation)
+                            db.commit()
+
+                            st.success(
+                                "Zápas byl uložen a automatická predikce "
+                                "byla úspěšně vytvořena."
+                            )
+
+                        except Exception:
+                            db.rollback()
+                            st.warning(
+                                "Zápas byl uložen, ale automatickou "
+                                "predikci se nepodařilo vytvořit."
+                            )
+                    else:
+                        st.success(
+                            "Odehraný zápas byl uložen. "
+                            "Automatická predikce nebyla vytvořena."
+                        )
+
                     st.rerun()
 
         # Program a výsledky
