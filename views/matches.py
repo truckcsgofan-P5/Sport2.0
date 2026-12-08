@@ -378,14 +378,83 @@ def render():
                         notes=notes.strip(),
                     )
 
-                    # Nejdříve bezpečně uložíme zápas.
+                    
+                    # 1. Nejdříve bezpečně uložíme samotný zápas.
                     db.add(new_match)
                     db.commit()
 
-                    # Predikci vytváříme pouze pro nový neodehraný zápas.
-                    st.success("Zápas byl uložen. Automatická predikce je dočasně vypnutá.")
+                    # ID uloženého zápasu si bezpečně zapamatujeme.
+                    new_match_id = new_match.id
+
+                    # 2. Predikci počítáme odděleně od ukládání zápasu.
+                    if not played:
+                        try:
+                            with SessionLocal() as prediction_db:
+
+                                existing = prediction_db.scalar(
+                                    select(PredictionEvaluation).where(
+                                        PredictionEvaluation.match_id == new_match_id
+                                    )
+                                )
+
+                                if existing is None:
+                                    prediction_teams = list(
+                                        prediction_db.scalars(
+                                            select(Team).where(
+                                                Team.season_id == sid
+                                            )
+                                        )
+                                    )
+
+                                    historical_matches = list(
+                                        prediction_db.scalars(
+                                            select(Match).where(
+                                                Match.season_id == sid,
+                                                Match.played.is_(True),
+                                                Match.home_score.is_not(None),
+                                                Match.away_score.is_not(None),
+                                                Match.match_date < match_date,
+                                            )
+                                        )
+                                    )
+
+                                    prediction = predict_match(
+                                        home_id=new_match.home_team_id,
+                                        away_id=new_match.away_team_id,
+                                        teams=prediction_teams,
+                                        matches=historical_matches,
+                                    )
+
+                                    probabilities = prediction["probabilities"]
+
+                                    evaluation = PredictionEvaluation(
+                                        match_id=new_match_id,
+                                        p_home=probabilities["home"],
+                                        p_draw=probabilities["draw"],
+                                        p_away=probabilities["away"],
+                                        brier_score=None,
+                                    )
+
+                                    prediction_db.add(evaluation)
+                                    prediction_db.commit()
+
+                            st.success(
+                                "Zápas byl uložen a automatická predikce byla vytvořena."
+                            )
+
+                        except Exception as e:
+                            st.warning(
+                                "Zápas byl bezpečně uložen, ale predikci se nepodařilo vytvořit."
+                            )
+                            st.error(f"Podrobnosti chyby predikce: {e}")
+
+                    else:
+                        st.success(
+                            "Odehraný zápas byl uložen. Predikce nebyla vytvořena."
+                        )
 
                     st.rerun()
+
 
         # Program a výsledky
         st.markdown(
