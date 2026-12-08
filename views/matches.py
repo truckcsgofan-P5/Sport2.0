@@ -383,54 +383,7 @@ def render():
                     db.commit()
 
                     # Predikci vytváříme pouze pro nový neodehraný zápas.
-                    if not played:
-                        try:
-                            # Použijeme pouze historické výsledky
-                            # ze stejné sezóny před datem zápasu.
-                            historical_matches = [
-                                m for m in matches
-                                if m.played
-                                and m.home_score is not None
-                                and m.away_score is not None
-                                and m.match_date < match_date
-                            ]
-
-                            prediction = predict_match(
-                                home_id=new_match.home_team_id,
-                                away_id=new_match.away_team_id,
-                                teams=teams,
-                                matches=historical_matches,
-                            )
-
-                            probabilities = prediction["probabilities"]
-
-                            evaluation = PredictionEvaluation(
-                                match_id=new_match.id,
-                                p_home=probabilities["home"],
-                                p_draw=probabilities["draw"],
-                                p_away=probabilities["away"],
-                                brier_score=None,
-                            )
-
-                            db.add(evaluation)
-                            db.commit()
-
-                            st.success(
-                                "Zápas byl uložen a automatická predikce "
-                                "byla úspěšně vytvořena."
-                            )
-
-                        except Exception:
-                            db.rollback()
-                            st.warning(
-                                "Zápas byl uložen, ale automatickou "
-                                "predikci se nepodařilo vytvořit."
-                            )
-                    else:
-                        st.success(
-                            "Odehraný zápas byl uložen. "
-                            "Automatická predikce nebyla vytvořena."
-                        )
+                    st.success("Zápas byl uložen. Automatická predikce je dočasně vypnutá.")
 
                     st.rerun()
 
