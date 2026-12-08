@@ -53,7 +53,43 @@ def render():
             away_options = [name for name in names if name != home_name]
             away_name = c2.selectbox("Hostující tým", away_options)
             home_id, away_id = names[home_name], names[away_name]
+        
+        
+        # Automatické zobrazení již uložené predikce.
+        if selected_match is not None:
+            saved_prediction = db.scalar(
+                select(PredictionEvaluation).where(
+                    PredictionEvaluation.match_id == selected_match.id
+                )
+            )
 
+            if saved_prediction is not None:
+                st.markdown("### Uložená automatická predikce")
+
+                cols = st.columns(3)
+                cols[0].metric(
+                    "Výhra domácích",
+                    f"{saved_prediction.p_home * 100:.1f}%"
+                )
+                cols[1].metric(
+                    "Remíza",
+                    f"{saved_prediction.p_draw * 100:.1f}%"
+                )
+                cols[2].metric(
+                    "Výhra hostů",
+                    f"{saved_prediction.p_away * 100:.1f}%"
+                )
+
+                st.caption(
+                    f"Predikce vytvořena: "
+                    f"{saved_prediction.predicted_at:%d.%m.%Y %H:%M}"
+                )
+            else:
+                st.info(
+                    "Pro tento zápas zatím není uložená predikce."
+                )
+
+        
         if st.button("Vypočítat predikci", type="primary", use_container_width=True):
             result = predict_match(home_id, away_id, teams, matches)
             p = result["probabilities"]
