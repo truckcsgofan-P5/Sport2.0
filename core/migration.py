@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 from datetime import date
-from sqlalchemy import select
-from .db import SessionLocal
+from sqlalchemy import select, text
+from .db import SessionLocal, engine
 from .models import League, Season, Team, Match
 
 def import_legacy_json(path="sports_data.json"):
