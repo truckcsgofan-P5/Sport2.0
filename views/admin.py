@@ -189,3 +189,49 @@ def render():
 
         except Exception as exc:
             st.error(f"Import selhal: {exc}")
+            
+    
+    st.divider()
+    st.subheader("Test fotbalového API")
+
+    st.write(
+        "Ověří dostupnost pěti evropských lig "
+        "na football-data.org. Test nic nezapisuje do databáze."
+    )
+
+    if st.button("Otestovat připojení k fotbalovému API"):
+        results = []
+        progress = st.progress(0)
+
+        for index, (code, name) in enumerate(LEAGUES.items()):
+            try:
+                matches = fetch_competition_matches(code)
+
+                results.append({
+                    "Liga": name,
+                    "Stav": "OK",
+                    "Počet zápasů": len(matches),
+                    "Chyba": ""
+                })
+
+            except Exception as exc:
+                results.append({
+                    "Liga": name,
+                    "Stav": "CHYBA",
+                    "Počet zápasů": 0,
+                    "Chyba": str(exc)
+                })
+
+            progress.progress((index + 1) / len(LEAGUES))
+
+        st.dataframe(
+            results,
+            use_container_width=True,
+            hide_index=True
+        )
+
+        if all(item["Stav"] == "OK" for item in results):
+            st.success("Připojení ke všem pěti ligám funguje.")
+        else:
+            st.warning("Některé ligy se nepodařilo načíst.")
+
