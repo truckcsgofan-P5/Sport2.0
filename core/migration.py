@@ -221,12 +221,31 @@ def migrate_external_ids():
         """))
 
         # Jedinečnost externích ID
+        
+        # Jedinečnost externích ID
+        # U ligy kontrolujeme také automaticky pojmenované omezení.
+        conn.execute(text("""
+            DO $$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1
+                    FROM pg_constraint c
+                    JOIN pg_attribute a
+                      ON a.attrelid = c.conrelid
+                    WHERE c.conrelid = 'leagues'::regclass
+                      AND c.contype = 'u'
+                      AND a.attname = 'external_code'
+                      AND a.attnum = ANY(c.conkey)
+                ) THEN
+                    ALTER TABLE leagues
+                    ADD CONSTRAINT uq_leagues_external_code
+                    UNIQUE (external_code);
+                END IF;
+            END
+            $$;
+        """))
+
         constraints = [
-            (
-                "leagues",
-                "uq_leagues_external_code",
-                "UNIQUE (external_code)"
-            ),
             (
                 "teams",
                 "uq_team_season_external_id",
@@ -247,6 +266,7 @@ def migrate_external_ids():
                         SELECT 1
                         FROM pg_constraint
                         WHERE conname = '{name}'
+                          AND conrelid = '{table}'::regclass
                     ) THEN
                         ALTER TABLE {table}
                         ADD CONSTRAINT {name} {definition};
@@ -254,3 +274,4 @@ def migrate_external_ids():
                 END
                 $$;
             """))
+
