@@ -99,3 +99,55 @@ def import_legacy_json(path="sports_data.json"):
                         counts["matches"] += 1
         db.commit()
     return {"status": "ok", **counts}
+    
+    def migrate_external_ids():
+    with engine.begin() as conn:
+
+        # Externí kód ligy
+        conn.execute(text("""
+            ALTER TABLE leagues
+            ADD COLUMN IF NOT EXISTS external_code VARCHAR(10)
+        """))
+
+        # Externí ID týmů
+        conn.execute(text("""
+            ALTER TABLE teams
+            ADD COLUMN IF NOT EXISTS external_id INTEGER
+        """))
+
+        # Externí ID zápasů
+        conn.execute(text("""
+            ALTER TABLE matches
+            ADD COLUMN IF NOT EXISTS external_id INTEGER
+        """))
+
+        # Jedinečnost externích ID
+        constraints = [
+            ("leagues", "uq_leagues_external_code",
+             "UNIQUE (external_code)"),
+            ("teams", "uq_team_season_external_id",
+             "UNIQUE (season_id, external_id)"),
+            ("matches", "uq_match_external_id",
+             "UNIQUE (external_id)"),
+        ]
+
+        for table, name, definition in constraints:
+            conn.execute(text(f"""
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1
+                        FROM pg_constraint
+                        WHERE conname = '{name}'
+                    ) THEN
+                        ALTER TABLE {table}
+                        ADD CONSTRAINT {name} {definition};
+                    END IF;
+                END
+                $$;
+            """))
+    
+    
+    
+    
+    
