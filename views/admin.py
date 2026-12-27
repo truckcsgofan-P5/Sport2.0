@@ -6,6 +6,7 @@ from core.db import SessionLocal
 from core.models import User, LoginSession
 from core.security import hash_password
 from core.migration import import_legacy_json
+from core.football_data import fetch_competition_matches, LEAGUES
 
 
 def render():
