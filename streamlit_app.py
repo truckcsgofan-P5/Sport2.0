@@ -8,13 +8,15 @@ from core import models  # noqa: F401 - registruje SQLAlchemy modely
 from core.security import bootstrap_admin, login_form, logout
 from core.seed import seed_demo_data
 from styles import apply_styles
+from core.migrations import migrate_external_ids
 
 st.set_page_config(page_title="Sport2.0", page_icon="⚽", layout="wide")
 
 # create_all pouze doplní chybějící tabulky; existující záznamy nepřepisuje.
+# Vytvoření případných chybějících tabulek
 Base.metadata.create_all(bind=engine)
 
-from core.migrations import migrate_external_ids
+# Bezpečné doplnění sloupců pro externí fotbalová data
 migrate_external_ids()
 
 bootstrap_admin()
