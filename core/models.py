@@ -20,6 +20,10 @@ class League(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(160), unique=True, index=True)
     country: Mapped[str] = mapped_column(String(100), default="")
+    
+    external_code: Mapped[str | None] = mapped_column(
+        String(10), unique=True, nullable=True
+    )
     seasons: Mapped[list["Season"]] = relationship(
         back_populates="league", cascade="all, delete-orphan"
     )
@@ -36,10 +40,18 @@ class Season(Base):
 
 class Team(Base):
     __tablename__ = "teams"
-    __table_args__ = (UniqueConstraint("season_id", "name", name="uq_team_season_name"),)
+    __table_args__ = (
+        UniqueConstraint("season_id", "name", name="uq_team_season_name"),
+        UniqueConstraint("season_id", "external_id", name="uq_team_season_external_id"),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     season_id: Mapped[int] = mapped_column(ForeignKey("seasons.id", ondelete="CASCADE"))
     name: Mapped[str] = mapped_column(String(120))
+    
+    external_id: Mapped[int | None] = mapped_column(
+        Integer, nullable=True
+    )
+    
     season: Mapped["Season"] = relationship(back_populates="teams")
 
 class Match(Base):
@@ -50,6 +62,7 @@ class Match(Base):
             "(played = false) OR (home_score IS NOT NULL AND away_score IS NOT NULL)",
             name="ck_played_match_has_score"
         ),
+        UniqueConstraint("external_id", name="uq_match_external_id"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     season_id: Mapped[int] = mapped_column(ForeignKey("seasons.id", ondelete="CASCADE"), index=True)
@@ -60,6 +73,9 @@ class Match(Base):
     away_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
     played: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     notes: Mapped[str] = mapped_column(Text, default="")
+    external_id: Mapped[int | None] = mapped_column(
+        Integer, nullable=True
+    )
     home_team: Mapped["Team"] = relationship(foreign_keys=[home_team_id])
     away_team: Mapped["Team"] = relationship(foreign_keys=[away_team_id])
     season: Mapped["Season"] = relationship(back_populates="matches")
