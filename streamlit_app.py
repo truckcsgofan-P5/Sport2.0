@@ -13,6 +13,10 @@ st.set_page_config(page_title="Sport2.0", page_icon="⚽", layout="wide")
 
 # create_all pouze doplní chybějící tabulky; existující záznamy nepřepisuje.
 Base.metadata.create_all(bind=engine)
+
+from core.migrations import migrate_external_ids
+migrate_external_ids()
+
 bootstrap_admin()
 seed_demo_data()
 apply_styles()
