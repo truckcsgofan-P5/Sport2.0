@@ -237,6 +237,7 @@ def render():
             st.warning("Některé ligy se nepodařilo načíst.")
 
     st.divider()
+    st.warning("DIAGNOSTIKA: Kód kontroly týmů se načetl.")
     st.subheader("Kontrola týmů – sezóna 2026/2027")
 
     st.write(
