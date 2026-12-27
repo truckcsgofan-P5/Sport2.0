@@ -1,11 +1,16 @@
 
+import requests
+
 from sqlalchemy import select
 
 from core.db import SessionLocal
 from core.models import League, Season, Team
 from core.football_data import LEAGUES, API_URL
 from core.config import setting
-import requests
+
+
+def normalize_name(name):
+    return " ".join((name or "").strip().casefold().split())
 
 
 def preview_team_mapping(season_name="2026/2027"):
@@ -20,25 +25,20 @@ def preview_team_mapping(season_name="2026/2027"):
         for code, league_name in LEAGUES.items():
 
             league = db.scalar(
-                select(League).where(
-                    League.name == league_name
-                )
+                select(League).where(League.name == league_name)
             )
 
             if league is None:
                 results.append({
                     "Liga": league_name,
                     "Stav": "Liga nenalezena",
-                    "API týmů": 0,
-                    "Týmů v databázi": 0,
-                    "Shoda": 0,
                 })
                 continue
 
             season = db.scalar(
                 select(Season).where(
                     Season.league_id == league.id,
-                    Season.name == season_name
+                    Season.name == season_name,
                 )
             )
 
@@ -46,44 +46,79 @@ def preview_team_mapping(season_name="2026/2027"):
                 results.append({
                     "Liga": league_name,
                     "Stav": "Sezóna nenalezena",
-                    "API týmů": 0,
-                    "Týmů v databázi": 0,
-                    "Shoda": 0,
                 })
                 continue
 
-            response = requests.get(
-                f"{API_URL}/competitions/{code}/teams",
-                headers={"X-Auth-Token": token},
-                params={"season": 2026},
-                timeout=30,
-            )
-            response.raise_for_status()
-
-            api_teams = response.json().get("teams", [])
-
-            db_teams = db.scalars(
-                select(Team).where(
-                    Team.season_id == season.id
+            try:
+                response = requests.get(
+                    f"{API_URL}/competitions/{code}/teams",
+                    headers={"X-Auth-Token": token},
+                    params={"season": 2026},
+                    timeout=30,
                 )
-            ).all()
+                response.raise_for_status()
 
-            db_names = {
-                team.name.strip().casefold()
-                for team in db_teams
-            }
+                api_teams = response.json().get("teams", [])
 
-            matched = sum(
-                1 for team in api_teams
-                if team.get("name", "").strip().casefold() in db_names
-            )
+                db_teams = db.scalars(
+                    select(Team).where(
+                        Team.season_id == season.id
+                    )
+                ).all()
 
-            results.append({
-                "Liga": league_name,
-                "Stav": "Kontrola dokončena",
-                "API týmů": len(api_teams),
-                "Týmů v databázi": len(db_teams),
-                "Shoda": matched,
-            })
+                db_names = {
+                    normalize_name(team.name): team
+                    for team in db_teams
+                }
+
+                db_external_ids = {
+                    team.external_id: team
+                    for team in db_teams
+                    if team.external_id is not None
+                }
+
+                matched = []
+                unmatched_api = []
+
+                matched_db_ids = set()
+
+                for api_team in api_teams:
+                    api_id = api_team.get("id")
+                    api_name = api_team.get("name", "")
+
+                    db_team = db_external_ids.get(api_id)
+
+                    if db_team is None:
+                        db_team = db_names.get(
+                            normalize_name(api_name)
+                        )
+
+                    if db_team is not None:
+                        matched.append(api_name)
+                        matched_db_ids.add(db_team.id)
+                    else:
+                        unmatched_api.append(api_name)
+
+                unmatched_db = [
+                    team.name
+                    for team in db_teams
+                    if team.id not in matched_db_ids
+                ]
+
+                results.append({
+                    "Liga": league_name,
+                    "Stav": "Kontrola dokončena",
+                    "API týmů": len(api_teams),
+                    "Týmů v databázi": len(db_teams),
+                    "Shoda": len(matched),
+                    "Nespárované API týmy": ", ".join(unmatched_api),
+                    "Nespárované DB týmy": ", ".join(unmatched_db),
+                })
+
+            except requests.RequestException as exc:
+                results.append({
+                    "Liga": league_name,
+                    "Stav": f"Chyba API: {str(exc)}",
+                })
 
     return results
