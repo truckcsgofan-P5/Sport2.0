@@ -7,6 +7,7 @@ from core.models import User, LoginSession
 from core.security import hash_password
 from core.migration import import_legacy_json
 from core.football_data import fetch_competition_matches, LEAGUES
+from core.football_import import preview_team_mapping
 
 
 def render():
@@ -235,3 +236,38 @@ def render():
         else:
             st.warning("Některé ligy se nepodařilo načíst.")
 
+            st.divider()
+    st.subheader("Kontrola týmů – sezóna 2026/2027")
+
+    st.write(
+        "Porovná názvy týmů z football-data.org "
+        "s týmy uloženými v databázi. "
+        "Tato kontrola nic nemění ani neukládá."
+    )
+
+    if st.button("Zkontrolovat shodu týmů"):
+        try:
+            with st.spinner("Kontroluji všech pět lig..."):
+                results = preview_team_mapping()
+
+            st.dataframe(
+                results,
+                use_container_width=True,
+                hide_index=True
+            )
+
+            if all(
+                item.get("Stav") == "Kontrola dokončena"
+                and item.get("Shoda") == item.get("API týmů")
+                and item.get("Shoda") == item.get("Týmů v databázi")
+                for item in results
+            ):
+                st.success("Všech pět lig má úplnou shodu týmů.")
+            else:
+                st.warning(
+                    "Některé týmy se neshodují. "
+                    "Před importem zápasů je potřeba zkontrolovat rozdíly."
+                )
+
+        except Exception as exc:
+            st.error(f"Kontrola se nezdařila: {exc}")
