@@ -236,7 +236,7 @@ def render():
         else:
             st.warning("Některé ligy se nepodařilo načíst.")
 
-            st.divider()
+    st.divider()
     st.subheader("Kontrola týmů – sezóna 2026/2027")
 
     st.write(
