@@ -54,7 +54,7 @@ TEAM_NAME_ALIASES = {
     "elche cf": "elche",
     "rc celta de vigo": "celta vigo",
     "sevilla fc": "sevilla",
-    "rc deportivo la coruña": "a coruña",
+    "rc deportivo la coruña": "a coruňa",
     "real racing club de santander": "racing santander",
 }
 
