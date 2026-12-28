@@ -13,6 +13,30 @@ def normalize_name(name):
     return " ".join((name or "").strip().casefold().split())
 
 
+TEAM_NAME_ALIASES = {
+    "arsenal fc": "arsenal",
+    "aston villa fc": "aston villa",
+    "chelsea fc": "chelsea",
+    "everton fc": "everton",
+    "fulham fc": "fulham",
+    "liverpool fc": "liverpool",
+    "manchester city fc": "manchester city",
+    "manchester united fc": "manchester united",
+    "newcastle united fc": "newcastle",
+    "sunderland afc": "sunderland",
+    "tottenham hotspur fc": "tottenham",
+    "hull city afc": "hull",
+    "leeds united fc": "leeds",
+    "ipswich town fc": "ipswich",
+    "nottingham forest fc": "nottingham",
+    "crystal palace fc": "crystal palace",
+    "brighton & hove albion fc": "brighton",
+    "brentford fc": "brentford",
+    "afc bournemouth": "bournemouth",
+    "coventry city fc": "coventry",
+}
+
+
 def preview_team_mapping(season_name="2026/2027"):
     token = setting("FOOTBALL_DATA_TOKEN").strip()
 
@@ -86,12 +110,13 @@ def preview_team_mapping(season_name="2026/2027"):
                     api_id = api_team.get("id")
                     api_name = api_team.get("name", "")
 
+                    
                     db_team = db_external_ids.get(api_id)
 
                     if db_team is None:
-                        db_team = db_names.get(
-                            normalize_name(api_name)
-                        )
+                        api_key = normalize_name(api_name)
+                        local_key = TEAM_NAME_ALIASES.get(api_key, api_key)
+                        db_team = db_names.get(local_key)
 
                     if db_team is not None:
                         matched.append(api_name)
