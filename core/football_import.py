@@ -34,6 +34,28 @@ TEAM_NAME_ALIASES = {
     "brentford fc": "brentford",
     "afc bournemouth": "bournemouth",
     "coventry city fc": "coventry",
+    
+        # La Liga
+    "athletic club": "ath. bilbao",
+    "club atlético de madrid": "atletico madrid",
+    "ca osasuna": "osasuna",
+    "rcd espanyol de barcelona": "espanyol",
+    "fc barcelona": "barcelona",
+    "getafe cf": "getafe",
+    "málaga cf": "málaga",
+    "real madrid cf": "real madrid",
+    "rayo vallecano de madrid": "vallecano",
+    "levante ud": "levante",
+    "real betis balompié": "betis",
+    "real sociedad de fútbol": "real sociedad",
+    "villarreal cf": "villarreal",
+    "valencia cf": "valencia",
+    "deportivo alavés": "alavés",
+    "elche cf": "elche",
+    "rc celta de vigo": "celta vigo",
+    "sevilla fc": "sevilla",
+    "rc deportivo la coruña": "a coruña",
+    "real racing club de santander": "racing santander",
 }
 
 
