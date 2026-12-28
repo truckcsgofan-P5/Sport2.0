@@ -102,11 +102,11 @@ TEAM_NAME_ALIASES = {
     # FRANCE
 
     "ogc nice": "nice",
-    "stade rennais fc": "rennes",
+    "stade rennais fc 1901": "rennes",
 
     "rc strasbourg alsace": "štrasburk",
 
-    "rc lens": "lens",
+    "racing club de lens": "lens",
 
     "aj auxerre": "auxerre",
 
