@@ -16,6 +16,7 @@ LEAGUES = {
 }
 
 
+
 def fetch_competition_matches(
     competition_code,
     date_from=None,
@@ -31,7 +32,9 @@ def fetch_competition_matches(
     if competition_code not in LEAGUES:
         raise ValueError("Nepodporovaná fotbalová liga.")
 
-    params = {}
+    params = {
+        "season": 2026,
+    }
 
     if date_from:
         params["dateFrom"] = date_from.isoformat()
@@ -59,3 +62,4 @@ def fetch_competition_matches(
     response.raise_for_status()
 
     return response.json().get("matches", [])
+
