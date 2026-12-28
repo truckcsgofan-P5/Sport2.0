@@ -8,6 +8,7 @@ from core.security import hash_password
 from core.migration import import_legacy_json
 from core.football_data import fetch_competition_matches, LEAGUES
 from core.football_import import preview_team_mapping
+from core.match_import import classify_match_import
 
 
 def render():
@@ -272,3 +273,65 @@ def render():
 
         except Exception as exc:
             st.error(f"Kontrola se nezdařila: {exc}")
+            
+        
+    st.divider()
+    st.subheader("Kontrola importu zápasů – 2026/2027")
+
+    st.write(
+        "Porovná zápasy z football-data.org se zápasy uloženými "
+        "v databázi. Kontrola nic nezapisuje ani nemění."
+    )
+
+    if st.button("Zkontrolovat zápasy z API"):
+        try:
+            with st.spinner("Načítám a porovnávám zápasy pěti lig..."):
+                result = classify_match_import()
+
+            if result["errors"]:
+                st.error("Některé kontroly nebylo možné dokončit.")
+                for error in result["errors"]:
+                    st.warning(error)
+
+            if result["leagues"]:
+                st.dataframe(
+                    result["leagues"],
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+                totals = {
+                    key: sum(
+                        row.get(key, 0)
+                        for row in result["leagues"]
+                    )
+                    for key in [
+                        "Nové zápasy",
+                        "Již uložené",
+                        "Nespárované",
+                        "Konflikty",
+                        "Duplicitní ID v API",
+                    ]
+                }
+
+                st.subheader("Celkový přehled")
+                st.json(totals)
+
+                if (
+                    result["status"] == "ready"
+                    and totals["Nespárované"] == 0
+                    and totals["Konflikty"] == 0
+                    and totals["Duplicitní ID v API"] == 0
+                ):
+                    st.success(
+                        "Kontrola dokončena. Nejsou nalezeny "
+                        "nespárované zápasy ani konflikty."
+                    )
+                else:
+                    st.warning(
+                        "Před importem je potřeba prověřit "
+                        "uvedené nesrovnalosti."
+                    )
+
+        except Exception as exc:
+            st.error(f"Kontrola importu selhala: {exc}")
