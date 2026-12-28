@@ -318,9 +318,13 @@ def save_team_external_ids(season_name="2026/2027"):
                 errors.append(f"{league_name}: sezóna nenalezena.")
                 continue
 
-            db_teams = db.scalars(
-                select(Team).where(Team.season_id == season.id)
-            ).all()
+            db_name_keys = [normalize_name(team.name) for team in db_teams]
+
+            if len(db_name_keys) != len(set(db_name_keys)):
+                errors.append(
+                    f"{league_name}: databáze obsahuje duplicitní názvy týmů."
+                )
+                continue
 
             db_names = {
                 normalize_name(team.name): team
