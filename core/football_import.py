@@ -56,6 +56,83 @@ TEAM_NAME_ALIASES = {
     "sevilla fc": "sevilla",
     "rc deportivo la coruña": "a coruňa",
     "real racing club de santander": "racing santander",
+    
+        # Serie A
+    "ac milan": "ac milán",
+    "acf fiorentina": "fiorentina",
+    "as roma": "as řím",
+    "atalanta bc": "atalanta",
+    "bologna fc 1909": "bologna",
+    "cagliari calcio": "cagliari",
+    "genoa cfc": "fc janov",
+    "fc internazionale milano": "inter",
+    "juventus fc": "juventus",
+    "ss lazio": "lazio",
+    "parma calcio 1913": "parma",
+    "ssc napoli": "neapol",
+    "udinese calcio": "udinese",
+    "venezia fc": "venezia",
+    "frosinone calcio": "frosinone",
+    "us sassuolo calcio": "sassuolo",
+    "torino fc": "turín fc",
+    "us lecce": "lecce",
+    "ac monza": "monza",
+    "como 1907": "como",
+    
+    #Německá
+    "1. fc köln": "kolín n. r.",
+    "tsg 1899 hoffenheim": "hoffenheim",
+    "bayer 04 leverkusen": "leverkusen",
+    "borussia dortmund": "dortmund",
+    "fc bayern münchen": "bayern",
+    "fc schalke 04": "schalke",
+    "hamburger sv": "hamburg",
+    "vfb stuttgart": "stuttgart",
+    "sv werder bremen": "brémy",
+    "1. fsv mainz 05": "mohuč",
+    "fc augsburg": "augsburg",
+    "sc freiburg": "freiburg",
+    "borussia mönchengladbach": "mönchengladbach",
+    "eintracht frankfurt": "frankfurt",
+    "1. fc union berlin": "union berlín",
+    "sc paderborn 07": "paderborn",
+    "sv 07 elversberg": "elversberg",
+    "rb leipzig": "rb lipsko",
+    
+    # FRANCE
+
+    "ogc nice": "nice",
+    "stade rennais fc": "rennes",
+
+    "rc strasbourg alsace": "štrasburk",
+
+    "rc lens": "lens",
+
+    "aj auxerre": "auxerre",
+
+    "es troyes ac": "troyes",
+
+    "olympique de marseille": "marseille",
+
+    "as monaco fc": "monako",
+
+    "lille osc": "lille",
+
+    "olympique lyonnais": "lyon",
+
+    "paris saint-germain fc": "psg",
+
+    "stade brestois 29": "brest",
+
+    "fc lorient": "lorient",
+
+    "angers sco": "angers",
+
+    "le mans fc": "le mans",
+
+    "toulouse fc": "toulouse",
+
+    "le havre ac": "le havre",
 }
 
 
