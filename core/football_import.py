@@ -245,3 +245,202 @@ def preview_team_mapping(season_name="2026/2027"):
                 })
 
     return results
+    
+
+def save_team_external_ids(season_name="2026/2027"):
+    """
+    Bezpečně doplní external_id týmům ve všech pěti ligách.
+
+    Nemění Team.id, názvy týmů, zápasy ani statistiky.
+    Pokud není všech pět lig kompletně a jednoznačně spárováno,
+    neuloží vůbec nic.
+    """
+
+    token = setting("FOOTBALL_DATA_TOKEN").strip()
+
+    if not token:
+        raise RuntimeError("Chybí FOOTBALL_DATA_TOKEN.")
+
+    # 1. Načtení týmů z API ještě před zahájením databázové transakce.
+    api_data = {}
+
+    for code, league_name in LEAGUES.items():
+        response = requests.get(
+            f"{API_URL}/competitions/{code}/teams",
+            headers={"X-Auth-Token": token},
+            params={"season": 2026},
+            timeout=30,
+        )
+
+        if response.status_code == 429:
+            raise RuntimeError("Překročen limit football-data.org API.")
+
+        if response.status_code == 403:
+            raise RuntimeError("API odmítlo přístup. Zkontroluj token a tarif.")
+
+        response.raise_for_status()
+
+        teams = response.json().get("teams", [])
+
+        if not teams:
+            raise RuntimeError(
+                f"API nevrátilo žádné týmy pro ligu {league_name}."
+            )
+
+        api_data[code] = teams
+
+    results = []
+
+    # 2. Kontrola všech lig v jedné transakci.
+    with SessionLocal.begin() as db:
+
+        plans = []
+        errors = []
+
+        for code, league_name in LEAGUES.items():
+
+            league = db.scalar(
+                select(League).where(League.name == league_name)
+            )
+
+            if league is None:
+                errors.append(f"{league_name}: liga nenalezena.")
+                continue
+
+            season = db.scalar(
+                select(Season).where(
+                    Season.league_id == league.id,
+                    Season.name == season_name,
+                )
+            )
+
+            if season is None:
+                errors.append(f"{league_name}: sezóna nenalezena.")
+                continue
+
+            db_teams = db.scalars(
+                select(Team).where(Team.season_id == season.id)
+            ).all()
+
+            db_names = {
+                normalize_name(team.name): team
+                for team in db_teams
+            }
+
+            db_external_ids = {
+                team.external_id: team
+                for team in db_teams
+                if team.external_id is not None
+            }
+
+            api_teams = api_data[code]
+
+            matched_db_ids = set()
+            matched_external_ids = set()
+            league_plan = []
+
+            for api_team in api_teams:
+
+                api_id = api_team.get("id")
+                api_name = api_team.get("name", "")
+
+                if not isinstance(api_id, int):
+                    errors.append(
+                        f"{league_name}: neplatné ID týmu {api_name}."
+                    )
+                    continue
+
+                if api_id in matched_external_ids:
+                    errors.append(
+                        f"{league_name}: duplicitní API ID {api_id}."
+                    )
+                    continue
+
+                matched_external_ids.add(api_id)
+
+                api_key = normalize_name(api_name)
+                local_key = TEAM_NAME_ALIASES.get(api_key, api_key)
+
+                expected_team = db_names.get(local_key)
+
+                if expected_team is None:
+                    errors.append(
+                        f"{league_name}: tým '{api_name}' nemá shodu v databázi."
+                    )
+                    continue
+
+                existing_team = db_external_ids.get(api_id)
+
+                if existing_team is not None and existing_team.id != expected_team.id:
+                    errors.append(
+                        f"{league_name}: ID {api_id} už patří jinému týmu "
+                        f"'{existing_team.name}'."
+                    )
+                    continue
+
+                if (
+                    expected_team.external_id is not None
+                    and expected_team.external_id != api_id
+                ):
+                    errors.append(
+                        f"{league_name}: tým '{expected_team.name}' už má "
+                        f"jiné external_id ({expected_team.external_id})."
+                    )
+                    continue
+
+                if expected_team.id in matched_db_ids:
+                    errors.append(
+                        f"{league_name}: více API týmů odpovídá týmu "
+                        f"'{expected_team.name}'."
+                    )
+                    continue
+
+                matched_db_ids.add(expected_team.id)
+
+                league_plan.append((expected_team, api_id))
+
+            unmatched_db = [
+                team.name
+                for team in db_teams
+                if team.id not in matched_db_ids
+            ]
+
+            if unmatched_db:
+                errors.append(
+                    f"{league_name}: nespárované DB týmy: "
+                    + ", ".join(unmatched_db)
+                )
+
+            if len(api_teams) != len(db_teams):
+                errors.append(
+                    f"{league_name}: počet týmů v API ({len(api_teams)}) "
+                    f"nesouhlasí s databází ({len(db_teams)})."
+                )
+
+            plans.extend(league_plan)
+
+            results.append({
+                "Liga": league_name,
+                "API týmů": len(api_teams),
+                "DB týmů": len(db_teams),
+                "Shoda": len(league_plan),
+            })
+
+        # 3. Při jakémkoliv problému se neprovede žádný zápis.
+        if errors:
+            raise RuntimeError(
+                "Externí ID nebyla uložena. Kontrola nebyla úspěšná:\n"
+                + "\n".join(errors)
+            )
+
+        # 4. Teprve po úspěšné kontrole všech pěti lig uložíme ID.
+        for team, api_id in plans:
+            team.external_id = api_id
+
+    return {
+        "status": "success",
+        "season": season_name,
+        "updated": len(plans),
+        "leagues": results,
+    }
+
