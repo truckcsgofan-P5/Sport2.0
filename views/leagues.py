@@ -1,9 +1,14 @@
 
 import streamlit as st
+import pandas as pd
 from sqlalchemy import select, func
 
 from core.db import SessionLocal
 from core.models import League, Season, Team, Match
+from core.football_import import (
+    preview_team_mapping,
+    save_team_external_ids,
+)
 
 
 def render():
@@ -61,6 +66,112 @@ def render():
         unsafe_allow_html=True
     )
 
+    # EXTERNÍ ID FOOTBALL-DATA
+    st.divider()
+
+    st.markdown(
+        """
+        <div class="ss-section-head">
+            <div class="ss-section-mark"></div>
+            <div>
+                <div class="ss-section-title">
+                    Propojení týmů s football-data.org
+                </div>
+                <div class="ss-section-sub">
+                    Externí ID týmů pro sezónu 2026/2027
+                </div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
+    st.info(
+        "Tato operace nemění interní ID týmů, názvy, zápasy "
+        "ani historické statistiky."
+    )
+
+    if st.button(
+        "🔍 Zkontrolovat propojení všech pěti lig",
+        use_container_width=True,
+        key="preview_external_ids",
+    ):
+        try:
+            with st.spinner("Kontroluji týmy ve football-data.org..."):
+                result = preview_team_mapping()
+
+            st.session_state["external_id_preview"] = result
+            st.session_state["external_id_confirmed"] = False
+
+        except Exception as exc:
+            st.error(f"Kontrola se nezdařila: {exc}")
+
+    preview = st.session_state.get("external_id_preview")
+
+    if preview:
+        st.markdown("### Výsledek kontroly")
+
+        if preview["status"] == "ready":
+            st.success(
+                f"Kontrola úspěšná. Připraveno k propojení "
+                f"{preview['teams']} týmů."
+            )
+        else:
+            st.error("Kontrola nebyla úspěšná. Nic nebylo uloženo.")
+
+        if preview.get("leagues"):
+            st.dataframe(
+                pd.DataFrame(preview["leagues"]),
+                use_container_width=True,
+                hide_index=True,
+            )
+
+        if preview["status"] == "error":
+            st.markdown("**Nalezené problémy:**")
+
+            for error in preview.get("message", []):
+                st.warning(error)
+
+        if preview["status"] == "ready":
+            st.warning(
+                "Před uložením zkontroluj, že všechny ligy "
+                "a počty týmů odpovídají očekávání."
+            )
+
+            confirmed = st.checkbox(
+                "Potvrzuji uložení externích ID pro sezónu 2026/2027",
+                key="external_id_confirmed",
+            )
+
+            if st.button(
+                "💾 Uložit externí ID týmů",
+                disabled=not confirmed,
+                use_container_width=True,
+                key="save_external_ids",
+            ):
+                try:
+                    with st.spinner("Ukládám externí ID..."):
+                        result = save_team_external_ids()
+
+                    st.success(
+                        f"Hotovo! Uloženo {result['updated']} externích ID."
+                    )
+
+                    st.dataframe(
+                        pd.DataFrame(result["leagues"]),
+                        use_container_width=True,
+                        hide_index=True,
+                    )
+
+                    st.session_state.pop("external_id_preview", None)
+                    st.session_state.pop("external_id_confirmed", None)
+
+                except Exception as exc:
+                    st.error(f"Uložení se nezdařilo: {exc}")
+
+    st.divider()
+
+    # VYTVOŘENÍ SOUTĚŽE
     st.markdown(
         '<div class="ss-section-head">'
         '<div class="ss-section-mark"></div>'
@@ -155,7 +266,6 @@ def render():
                     unsafe_allow_html=True
                 )
 
-                 # Kompaktní statistiky ligy
                 st.markdown(
                     f"""
                     <div style="
@@ -254,7 +364,6 @@ def render():
                             unsafe_allow_html=True
                         )
 
-                        # Kompaktní statistiky sezóny
                         st.markdown(
                             f"""
                             <div style="
@@ -343,7 +452,6 @@ def render():
                                             "Nejdříve potvrď smazání."
                                         )
 
-                # Přidání sezóny
                 with st.expander("➕ Přidat novou sezónu"):
                     with st.form(f"add_season_{league.id}"):
                         season_name = st.text_input(
@@ -382,7 +490,6 @@ def render():
                             st.success("Sezóna byla přidána.")
                             st.rerun()
 
-                # Bezpečné mazání ligy
                 st.divider()
 
                 if seasons:
