@@ -8,7 +8,10 @@ from core.security import hash_password
 from core.migration import import_legacy_json
 from core.football_data import fetch_competition_matches, LEAGUES
 from core.football_import import preview_team_mapping
-from core.match_import import classify_match_import
+from core.match_import import (
+    classify_match_import,
+    diagnose_manual_matches,
+)
 
 
 def render():
@@ -335,3 +338,69 @@ def render():
 
         except Exception as exc:
             st.error(f"Kontrola importu selhala: {exc}")
+            
+
+    st.divider()
+    st.subheader("Diagnostika ručních zápasů – 2026/2027")
+
+    st.write(
+        "Vyhledá ručně uložené zápasy bez externího ID "
+        "a porovná je se zápasy z API podle týmů bez ohledu "
+        "na datum. Zobrazí také rozdíl mezi uloženým datem "
+        "a datem z API. Kontrola nic nemění v databázi."
+    )
+
+    if st.button("Spustit diagnostiku ručních zápasů"):
+        try:
+            with st.spinner(
+                "Porovnávám ruční zápasy se všemi pěti ligami..."
+            ):
+                result = diagnose_manual_matches()
+
+            if result["errors"]:
+                st.error("Některé kontroly nebylo možné dokončit.")
+                for error in result["errors"]:
+                    st.warning(error)
+
+            if result["matches"]:
+                st.dataframe(
+                    result["matches"],
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+                st.subheader("Souhrn diagnostiky")
+
+                rows = result["matches"]
+
+                summary = {
+                    "Celkem ručních zápasů": len(rows),
+                    "Stejné týmy": sum(
+                        row["Typ shody"] == "Stejné týmy"
+                        for row in rows
+                    ),
+                    "Prohozené týmy": sum(
+                        row["Typ shody"] == "Prohozené týmy"
+                        for row in rows
+                    ),
+                    "Nenalezeno": sum(
+                        row["Typ shody"] == "Nenalezeno"
+                        for row in rows
+                    ),
+                }
+
+                st.json(summary)
+
+                st.info(
+                    "Diagnostika pouze čte data. "
+                    "Žádné zápasy, výsledky ani predikce nebyly změněny."
+                )
+
+            else:
+                st.warning("Nebyly nalezeny žádné ruční zápasy.")
+
+        except Exception as exc:
+            st.error(
+                f"Diagnostika ručních zápasů selhala: {exc}"
+            )
+
