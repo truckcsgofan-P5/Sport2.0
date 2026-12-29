@@ -1,4 +1,6 @@
 
+from datetime import datetime, timedelta
+
 from sqlalchemy import select
 
 from core.db import SessionLocal
@@ -14,7 +16,7 @@ def fetch_season_matches(date_from=None, date_to=None):
 
     api_data = {}
 
-    for code, league_name in LEAGUES.items():
+    for code in LEAGUES:
         api_data[code] = fetch_competition_matches(
             competition_code=code,
             date_from=date_from,
@@ -24,12 +26,33 @@ def fetch_season_matches(date_from=None, date_to=None):
     return api_data
 
 
+def get_api_date(api_match):
+    """Převede datum API na datum bez časové složky."""
+
+    value = api_match.get("utcDate")
+
+    if not value:
+        return None
+
+    try:
+        return datetime.fromisoformat(
+            value.replace("Z", "+00:00")
+        ).date()
+    except (ValueError, TypeError):
+        return None
+
+
 def classify_match_import(season_name=SEASON_NAME):
     """
-    Bezpečná kontrola zápasů z API.
+    Pouze čtecí kontrola importu.
 
-    Nic nezapisuje ani nemění v databázi.
-    Kontroluje také globální duplicity external_id.
+    Rozpozná:
+    - zápasy s externím ID,
+    - ručně uložené zápasy se stejnými týmy a datem,
+    - možné shody s rozdílem data jeden den,
+    - skutečně chybějící zápasy.
+
+    Nic nezapisuje ani nemění.
     """
 
     api_data = fetch_season_matches()
@@ -39,8 +62,9 @@ def classify_match_import(season_name=SEASON_NAME):
 
     with SessionLocal() as db:
 
-        # Globální kontrola ID zápasů v celé databázi.
-        all_matches = db.scalars(select(Match)).all()
+        all_matches = db.scalars(
+            select(Match)
+        ).all()
 
         global_matches_by_external_id = {
             match.external_id: match
@@ -87,25 +111,42 @@ def classify_match_import(season_name=SEASON_NAME):
                 if team.external_id is not None
             }
 
+            # Ruční zápasy bez externího ID.
+            manual_matches = [
+                match
+                for match in all_matches
+                if match.season_id == season.id
+                and match.external_id is None
+            ]
+
+            manual_by_fixture = {}
+
+            for match in manual_matches:
+                key = (
+                    match.home_team_id,
+                    match.away_team_id,
+                    match.match_date,
+                )
+
+                manual_by_fixture.setdefault(
+                    key, []
+                ).append(match)
+
             new_count = 0
             existing_count = 0
+            manual_exact_count = 0
+            date_review_count = 0
+            ambiguous_count = 0
             unmatched_count = 0
             conflict_count = 0
             duplicate_api_count = 0
 
             seen_api_ids = set()
+            used_manual_ids = set()
 
             for api_match in api_data.get(code, []):
 
                 api_id = api_match.get("id")
-
-                home_id = (
-                    api_match.get("homeTeam") or {}
-                ).get("id")
-
-                away_id = (
-                    api_match.get("awayTeam") or {}
-                ).get("id")
 
                 if not isinstance(api_id, int):
                     unmatched_count += 1
@@ -116,6 +157,14 @@ def classify_match_import(season_name=SEASON_NAME):
                     continue
 
                 seen_api_ids.add(api_id)
+
+                home_id = (
+                    api_match.get("homeTeam") or {}
+                ).get("id")
+
+                away_id = (
+                    api_match.get("awayTeam") or {}
+                ).get("id")
 
                 home_team = teams_by_external_id.get(home_id)
                 away_team = teams_by_external_id.get(away_id)
@@ -128,29 +177,99 @@ def classify_match_import(season_name=SEASON_NAME):
                     conflict_count += 1
                     continue
 
-                existing = global_matches_by_external_id.get(api_id)
+                existing = global_matches_by_external_id.get(
+                    api_id
+                )
 
-                if existing is None:
-                    new_count += 1
+                if existing is not None:
+
+                    if (
+                        existing.season_id != season.id
+                        or existing.home_team_id != home_team.id
+                        or existing.away_team_id != away_team.id
+                    ):
+                        conflict_count += 1
+                    else:
+                        existing_count += 1
+
                     continue
 
-                if (
-                    existing.season_id != season.id
-                    or existing.home_team_id != home_team.id
-                    or existing.away_team_id != away_team.id
-                ):
-                    conflict_count += 1
+                api_date = get_api_date(api_match)
+
+                if api_date is None:
+                    unmatched_count += 1
                     continue
 
-                existing_count += 1
+                fixture_key = (
+                    home_team.id,
+                    away_team.id,
+                    api_date,
+                )
+
+                exact_candidates = [
+                    match
+                    for match in manual_by_fixture.get(
+                        fixture_key, []
+                    )
+                    if match.id not in used_manual_ids
+                ]
+
+                if len(exact_candidates) == 1:
+                    manual_exact_count += 1
+                    used_manual_ids.add(
+                        exact_candidates[0].id
+                    )
+                    continue
+
+                if len(exact_candidates) > 1:
+                    ambiguous_count += 1
+                    continue
+
+                nearby_candidates = []
+
+                for offset in (-1, 1):
+                    nearby_date = api_date + timedelta(
+                        days=offset
+                    )
+
+                    nearby_key = (
+                        home_team.id,
+                        away_team.id,
+                        nearby_date,
+                    )
+
+                    nearby_candidates.extend([
+                        match
+                        for match in manual_by_fixture.get(
+                            nearby_key, []
+                        )
+                        if match.id not in used_manual_ids
+                    ])
+
+                if len(nearby_candidates) == 1:
+                    date_review_count += 1
+                    used_manual_ids.add(
+                        nearby_candidates[0].id
+                    )
+                    continue
+
+                if len(nearby_candidates) > 1:
+                    ambiguous_count += 1
+                    continue
+
+                new_count += 1
 
             results.append({
                 "Liga": league_name,
                 "Nové zápasy": new_count,
-                "Již uložené": existing_count,
+                "Již uložené s ID": existing_count,
+                "Ruční přesná shoda": manual_exact_count,
+                "Možná shoda ±1 den": date_review_count,
+                "Nejednoznačné shody": ambiguous_count,
                 "Nespárované": unmatched_count,
                 "Konflikty": conflict_count,
                 "Duplicitní ID v API": duplicate_api_count,
+                "Ruční zápasy v databázi": len(manual_matches),
                 "Týmů s externím ID": len(teams_by_external_id),
             })
 
