@@ -283,27 +283,36 @@ def classify_match_import(season_name=SEASON_NAME):
 
 def diagnose_manual_matches(season_name=SEASON_NAME):
     """
-    Diagnostika ručních zápasů bez external_id.
-
-    Porovnává domácí a hostující týmy bez ohledu
-    na datum a hledá také prohozené týmy.
-
+    Kontroluje ruční zápasy před 28. 11. 2026.
+    Porovnává týmy a hledá odpovídající zápasy v API.
     Pouze čte databázi. Nic nemění.
     """
 
+    cutoff_date = "2026-11-28"
     api_data = fetch_season_matches()
 
     report = []
     errors = []
+    used_api_ids = set()
 
     with SessionLocal() as db:
+
+        # API zápasy, které už jsou propojené s databází
+        linked_ids = {
+            value
+            for value in db.scalars(
+                select(Match.external_id).where(
+                    Match.external_id.is_not(None)
+                )
+            ).all()
+        }
+
+        used_api_ids.update(linked_ids)
 
         for code, league_name in LEAGUES.items():
 
             league = db.scalar(
-                select(League).where(
-                    League.name == league_name
-                )
+                select(League).where(League.name == league_name)
             )
 
             if league is None:
@@ -326,9 +335,7 @@ def diagnose_manual_matches(season_name=SEASON_NAME):
                 continue
 
             teams = db.scalars(
-                select(Team).where(
-                    Team.season_id == season.id
-                )
+                select(Team).where(Team.season_id == season.id)
             ).all()
 
             teams_by_external_id = {
@@ -337,14 +344,16 @@ def diagnose_manual_matches(season_name=SEASON_NAME):
                 if team.external_id is not None
             }
 
-            teams_by_id = {
-                team.id: team
-                for team in teams
-            }
+            teams_by_id = {team.id: team for team in teams}
 
             api_fixtures = []
 
             for api_match in api_data.get(code, []):
+
+                api_id = api_match.get("id")
+
+                if api_id is None or api_id in used_api_ids:
+                    continue
 
                 home_id = (
                     api_match.get("homeTeam") or {}
@@ -356,14 +365,13 @@ def diagnose_manual_matches(season_name=SEASON_NAME):
 
                 home = teams_by_external_id.get(home_id)
                 away = teams_by_external_id.get(away_id)
-
                 api_date = get_api_date(api_match)
 
                 if not home or not away or not api_date:
                     continue
 
                 api_fixtures.append({
-                    "api_id": api_match.get("id"),
+                    "api_id": api_id,
                     "home_id": home.id,
                     "away_id": away.id,
                     "home_name": home.name,
@@ -380,6 +388,10 @@ def diagnose_manual_matches(season_name=SEASON_NAME):
 
             for match in manual_matches:
 
+                # Od 28. 11. 2026 včetně již nekontrolujeme
+                if str(match.match_date) >= cutoff_date:
+                    continue
+
                 home = teams_by_id.get(match.home_team_id)
                 away = teams_by_id.get(match.away_team_id)
 
@@ -390,6 +402,9 @@ def diagnose_manual_matches(season_name=SEASON_NAME):
                 reversed_teams = []
 
                 for fixture in api_fixtures:
+
+                    if fixture["api_id"] in used_api_ids:
+                        continue
 
                     if (
                         fixture["home_id"] == match.home_team_id
@@ -426,6 +441,7 @@ def diagnose_manual_matches(season_name=SEASON_NAME):
                 )
 
                 best = candidates[0]
+                used_api_ids.add(best["api_id"])
 
                 report.append({
                     "Liga": league_name,
@@ -445,9 +461,19 @@ def diagnose_manual_matches(season_name=SEASON_NAME):
                     ),
                 })
 
+    report.sort(
+        key=lambda item: (
+            item["Liga"],
+            item["Uložené datum"],
+            item["ID zápasu"]
+        )
+    )
+
     return {
         "status": "error" if errors else "ready",
         "season": season_name,
         "matches": report,
         "errors": errors,
     }
+
+
