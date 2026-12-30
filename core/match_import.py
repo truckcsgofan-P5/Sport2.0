@@ -70,6 +70,14 @@ def classify_match_import(season_name=SEASON_NAME):
 
     results = []
     errors = []
+    
+    api_samples = {
+
+        "odehrany": None,
+
+        "neodehrany": None,
+
+    }
 
     with SessionLocal() as db:
 
