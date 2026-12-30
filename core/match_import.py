@@ -164,6 +164,20 @@ def classify_match_import(season_name=SEASON_NAME):
             used_manual_ids = set()
 
             for api_match in api_data.get(code, []):
+                
+            status = api_match.get("status")
+
+            if status == "FINISHED" and api_samples["odehrany"] is None:
+                api_samples["odehrany"] = {
+                    "status": status,
+                    "score": api_match.get("score"),
+                }
+
+            elif status != "FINISHED" and api_samples["neodehrany"] is None:
+                api_samples["neodehrany"] = {
+                    "status": status,
+                    "score": api_match.get("score"),
+                }
 
                 api_id = api_match.get("id")
                 
@@ -303,6 +317,7 @@ def classify_match_import(season_name=SEASON_NAME):
         "season": season_name,
         "leagues": results,
         "errors": errors,
+        "api_samples": api_samples,
     }
 
 
