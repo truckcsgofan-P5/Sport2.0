@@ -683,6 +683,12 @@ def apply_match_date_corrections(season_name=SEASON_NAME):
         row for row in preview["matches"]
         if row["Stav"] == "Datum k opravě"
     ]
+    
+    if len(rows_to_update) != 527:
+        raise RuntimeError(
+            f"Očekáváno 527 oprav, nalezeno {len(rows_to_update)}. "
+            "Oprava byla zastavena."
+        )
 
     api_ids = [row["API ID"] for row in rows_to_update]
 
@@ -727,8 +733,15 @@ def apply_match_date_corrections(season_name=SEASON_NAME):
         for match, new_date in matches_to_update:
             match.match_date = new_date
             updated += 1
+        if updated != 527:
+            db.rollback()
+            raise RuntimeError(
+                f"Očekáváno 527 změn, provedeno {updated}. "
+                "Transakce byla vrácena."
+            )
 
         db.commit()
+        
 
     return {
         "status": "success",
