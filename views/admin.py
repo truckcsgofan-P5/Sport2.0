@@ -11,6 +11,7 @@ from core.football_import import preview_team_mapping
 from core.match_import import (
     classify_match_import,
     diagnose_manual_matches,
+    preview_match_date_corrections,
 )
 
 
