@@ -838,4 +838,177 @@ def get_api_match_result(api_match):
         }
 
     return None
+    
+def preview_match_sync(season_name=SEASON_NAME):
+    """
+    Pouze náhled synchronizace zápasů z API.
+    Databázi nijak nemění.
+    """
+
+    api_data = fetch_season_matches()
+
+    report = []
+    errors = []
+
+    with SessionLocal() as db:
+
+        all_matches = db.scalars(
+            select(Match)
+        ).all()
+
+        matches_by_external_id = {
+            match.external_id: match
+            for match in all_matches
+            if match.external_id is not None
+        }
+
+        for code, league_name in LEAGUES.items():
+
+            league = db.scalar(
+                select(League).where(
+                    League.name == league_name
+                )
+            )
+
+            if league is None:
+                errors.append(
+                    f"{league_name}: liga nebyla nalezena."
+                )
+                continue
+
+            season = db.scalar(
+                select(Season).where(
+                    Season.league_id == league.id,
+                    Season.name == season_name,
+                )
+            )
+
+            if season is None:
+                errors.append(
+                    f"{league_name}: sezóna nebyla nalezena."
+                )
+                continue
+
+            teams = db.scalars(
+                select(Team).where(
+                    Team.season_id == season.id
+                )
+            ).all()
+
+            teams_by_external_id = {
+                team.external_id: team
+                for team in teams
+                if team.external_id is not None
+            }
+
+            league_report = {
+                "Liga": league_name,
+                "Nové zápasy": 0,
+                "Beze změny": 0,
+                "Změna data": 0,
+                "Změna výsledku": 0,
+                "Změna data a výsledku": 0,
+                "Nepodporovaný stav": 0,
+                "Nespárované": 0,
+                "Konflikty": 0,
+            }
+
+            seen_api_ids = set()
+
+            for api_match in api_data.get(code, []):
+
+                api_id = api_match.get("id")
+
+                if not isinstance(api_id, int):
+                    league_report["Nespárované"] += 1
+                    continue
+
+                if api_id in seen_api_ids:
+                    league_report["Konflikty"] += 1
+                    continue
+
+                seen_api_ids.add(api_id)
+
+                home_external_id = (
+                    api_match.get("homeTeam") or {}
+                ).get("id")
+
+                away_external_id = (
+                    api_match.get("awayTeam") or {}
+                ).get("id")
+
+                home_team = teams_by_external_id.get(
+                    home_external_id
+                )
+
+                away_team = teams_by_external_id.get(
+                    away_external_id
+                )
+
+                if home_team is None or away_team is None:
+                    league_report["Nespárované"] += 1
+                    continue
+
+                if home_team.id == away_team.id:
+                    league_report["Konflikty"] += 1
+                    continue
+
+                api_date = get_api_date(api_match)
+
+                if api_date is None:
+                    league_report["Nespárované"] += 1
+                    continue
+
+                existing = matches_by_external_id.get(api_id)
+
+                if existing is not None:
+
+                    if (
+                        existing.season_id != season.id
+                        or existing.home_team_id != home_team.id
+                        or existing.away_team_id != away_team.id
+                    ):
+                        league_report["Konflikty"] += 1
+                        continue
+
+                result = get_api_match_result(api_match)
+
+                if result is None:
+                    league_report["Nepodporovaný stav"] += 1
+                    continue
+
+                if existing is None:
+                    league_report["Nové zápasy"] += 1
+                    continue
+
+                date_changed = (
+                    existing.match_date != api_date
+                )
+
+                result_changed = (
+                    existing.played != result["played"]
+                    or existing.home_score != result["home_score"]
+                    or existing.away_score != result["away_score"]
+                )
+
+                if date_changed and result_changed:
+                    league_report["Změna data a výsledku"] += 1
+
+                elif date_changed:
+                    league_report["Změna data"] += 1
+
+                elif result_changed:
+                    league_report["Změna výsledku"] += 1
+
+                else:
+                    league_report["Beze změny"] += 1
+
+            report.append(league_report)
+
+    return {
+        "status": "error" if errors else "ready",
+        "season": season_name,
+        "leagues": report,
+        "errors": errors,
+    }
 
