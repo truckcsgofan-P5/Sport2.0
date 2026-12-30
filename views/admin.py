@@ -404,4 +404,55 @@ def render():
             st.error(
                 f"Diagnostika ručních zápasů selhala: {exc}"
             )
+            
+    st.divider()
+    st.subheader("Náhled opravy dat zápasů – 2026/2027")
+
+    st.write(
+        "Zobrazí ruční zápasy před 28. 11. 2026 "
+        "a navržená data z API. Databázi nijak nemění."
+    )
+
+    if st.button("Zobrazit náhled opravy dat"):
+        try:
+            with st.spinner("Porovnávám ruční zápasy s API..."):
+                result = preview_match_date_corrections()
+
+            if result["errors"]:
+                st.error("Některé ligy se nepodařilo načíst:")
+                for error in result["errors"]:
+                    st.write(f"- {error}")
+
+            rows = result["matches"]
+
+            if rows:
+                st.dataframe(
+                    rows,
+                    use_container_width=True,
+                    hide_index=True,
+                )
+
+                st.write({
+                    "Celkem kontrolovaných": len(rows),
+                    "Datum k opravě": sum(
+                        r["Stav"] == "Datum k opravě" for r in rows
+                    ),
+                    "Datum již souhlasí": sum(
+                        r["Stav"] == "Datum již souhlasí" for r in rows
+                    ),
+                    "Nejednoznačné": sum(
+                        r["Stav"] == "Nejednoznačné – ruční kontrola"
+                        for r in rows
+                    ),
+                })
+
+                st.info("Náhled nic nezměnil v databázi.")
+            else:
+                st.warning(
+                    "Nebyly nalezeny žádné ruční zápasy "
+                    "před 28. 11. 2026."
+                )
+
+        except Exception as exc:
+            st.error(f"Náhled opravy selhal: {exc}")
 
