@@ -6,7 +6,8 @@ from sqlalchemy import select
 from core.db import SessionLocal
 from core.models import League, Season, Team, Match
 from core.football_data import LEAGUES, fetch_competition_matches
-
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 SEASON_NAME = "2026/2027"
 
@@ -27,18 +28,29 @@ def fetch_season_matches(date_from=None, date_to=None):
 
 
 def get_api_date(api_match):
-    """Převede datum API na datum bez časové složky."""
 
     value = api_match.get("utcDate")
 
     if not value:
+
         return None
 
     try:
-        return datetime.fromisoformat(
+
+        dt = datetime.fromisoformat(
+
             value.replace("Z", "+00:00")
+
+        )
+
+        return dt.astimezone(
+
+            ZoneInfo("Europe/Prague")
+
         ).date()
+
     except (ValueError, TypeError):
+
         return None
 
 
