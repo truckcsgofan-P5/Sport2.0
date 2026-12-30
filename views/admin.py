@@ -292,6 +292,14 @@ def render():
         try:
             with st.spinner("Načítám a porovnávám zápasy pěti lig..."):
                 result = classify_match_import()
+                
+            st.subheader("Kontrola dat z API")
+
+            st.write("Ukázka odehraného zápasu:")
+            st.json(result.get("api_samples", {}).get("odehrany"))
+
+            st.write("Ukázka neodehraného zápasu:")
+            st.json(result.get("api_samples", {}).get("neodehrany"))
 
             if result["errors"]:
                 st.error("Některé kontroly nebylo možné dokončit.")
