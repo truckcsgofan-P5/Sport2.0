@@ -489,3 +489,176 @@ def diagnose_manual_matches(season_name=SEASON_NAME):
     }
 
 
+def preview_match_date_corrections(season_name=SEASON_NAME):
+    """
+    Pouze náhled opravy dat ručních zápasů.
+    Mění pouze výstupní přehled, databázi nezapisuje.
+    """
+
+    cutoff_date = date(2026, 11, 28)
+    api_data = fetch_season_matches()
+
+    report = []
+    errors = []
+
+    with SessionLocal() as db:
+
+        linked_ids = {
+            value
+            for value in db.scalars(
+                select(Match.external_id).where(
+                    Match.external_id.is_not(None)
+                )
+            ).all()
+        }
+
+        for code, league_name in LEAGUES.items():
+
+            league = db.scalar(
+                select(League).where(
+                    League.name == league_name
+                )
+            )
+
+            if league is None:
+                errors.append(f"{league_name}: liga nebyla nalezena.")
+                continue
+
+            season = db.scalar(
+                select(Season).where(
+                    Season.league_id == league.id,
+                    Season.name == season_name
+                )
+            )
+
+            if season is None:
+                errors.append(f"{league_name}: sezóna nebyla nalezena.")
+                continue
+
+            teams = db.scalars(
+                select(Team).where(
+                    Team.season_id == season.id
+                )
+            ).all()
+
+            teams_by_external_id = {
+                team.external_id: team
+                for team in teams
+                if team.external_id is not None
+            }
+
+            teams_by_id = {team.id: team for team in teams}
+
+            manual_matches = db.scalars(
+                select(Match).where(
+                    Match.season_id == season.id,
+                    Match.external_id.is_(None),
+                    Match.match_date < cutoff_date,
+                )
+            ).all()
+
+            api_by_pair = {}
+
+            for api_match in api_data.get(code, []):
+
+                api_id = api_match.get("id")
+
+                if api_id is None or api_id in linked_ids:
+                    continue
+
+                home_external_id = (
+                    api_match.get("homeTeam") or {}
+                ).get("id")
+
+                away_external_id = (
+                    api_match.get("awayTeam") or {}
+                ).get("id")
+
+                home = teams_by_external_id.get(home_external_id)
+                away = teams_by_external_id.get(away_external_id)
+                api_date = get_api_date(api_match)
+
+                if not home or not away or not api_date:
+                    continue
+
+                pair = (home.id, away.id)
+
+                api_by_pair.setdefault(pair, []).append({
+                    "api_id": api_id,
+                    "date": api_date,
+                })
+
+            manual_by_pair = {}
+
+            for match in manual_matches:
+                pair = (match.home_team_id, match.away_team_id)
+                manual_by_pair.setdefault(pair, []).append(match)
+
+            for pair, matches in manual_by_pair.items():
+
+                fixtures = api_by_pair.get(pair, [])
+
+                # Více ručních nebo API zápasů se stejnou dvojicí
+                # znamená nejednoznačnou shodu.
+                if len(matches) != 1 or len(fixtures) != 1:
+
+                    for match in matches:
+                        home = teams_by_id.get(match.home_team_id)
+                        away = teams_by_id.get(match.away_team_id)
+
+                        report.append({
+                            "Liga": league_name,
+                            "ID zápasu": match.id,
+                            "Domácí": home.name if home else "?",
+                            "Hosté": away.name if away else "?",
+                            "Původní datum": str(match.match_date),
+                            "Nové datum": None,
+                            "Rozdíl dní": None,
+                            "API ID": None,
+                            "Stav": "Nejednoznačné – ruční kontrola",
+                        })
+
+                    continue
+
+                match = matches[0]
+                fixture = fixtures[0]
+
+                home = teams_by_id.get(match.home_team_id)
+                away = teams_by_id.get(match.away_team_id)
+
+                difference = (
+                    fixture["date"] - match.match_date
+                ).days
+
+                report.append({
+                    "Liga": league_name,
+                    "ID zápasu": match.id,
+                    "Domácí": home.name if home else "?",
+                    "Hosté": away.name if away else "?",
+                    "Původní datum": str(match.match_date),
+                    "Nové datum": str(fixture["date"]),
+                    "Rozdíl dní": difference,
+                    "API ID": fixture["api_id"],
+                    "Stav": (
+                        "Datum k opravě"
+                        if difference != 0
+                        else "Datum již souhlasí"
+                    ),
+                })
+
+    report.sort(
+        key=lambda item: (
+            item["Liga"],
+            item["Původní datum"],
+            item["ID zápasu"]
+        )
+    )
+
+    return {
+        "status": "error" if errors else "ready",
+        "season": season_name,
+        "matches": report,
+        "errors": errors,
+    }
+
+
