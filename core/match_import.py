@@ -842,6 +842,15 @@ def get_api_match_result(api_match):
 def preview_match_sync(season_name=SEASON_NAME):
     """
     Pouze náhled synchronizace zápasů z API.
+
+    Rozpozná:
+    - nové zápasy,
+    - již propojené zápasy,
+    - ruční zápasy se stejnými týmy a datem,
+    - možné ruční shody s rozdílem data jeden den,
+    - změny data a výsledku,
+    - konflikty.
+
     Databázi nijak nemění.
     """
 
@@ -901,6 +910,30 @@ def preview_match_sync(season_name=SEASON_NAME):
                 if team.external_id is not None
             }
 
+            manual_matches = [
+                match
+                for match in all_matches
+                if match.season_id == season.id
+                and match.external_id is None
+            ]
+
+            manual_by_fixture = {}
+
+            for match in manual_matches:
+
+                key = (
+                    match.home_team_id,
+                    match.away_team_id,
+                    match.match_date,
+                )
+
+                manual_by_fixture.setdefault(
+                    key, []
+                ).append(match)
+
+            used_manual_ids = set()
+            seen_api_ids = set()
+
             league_report = {
                 "Liga": league_name,
                 "Nové zápasy": 0,
@@ -908,12 +941,13 @@ def preview_match_sync(season_name=SEASON_NAME):
                 "Změna data": 0,
                 "Změna výsledku": 0,
                 "Změna data a výsledku": 0,
+                "Ruční přesná shoda": 0,
+                "Možná ruční shoda ±1 den": 0,
+                "Nejednoznačné ruční shody": 0,
                 "Nepodporovaný stav": 0,
                 "Nespárované": 0,
                 "Konflikty": 0,
             }
-
-            seen_api_ids = set()
 
             for api_match in api_data.get(code, []):
 
@@ -971,37 +1005,105 @@ def preview_match_sync(season_name=SEASON_NAME):
                         league_report["Konflikty"] += 1
                         continue
 
+                    result = get_api_match_result(api_match)
+
+                    if result is None:
+                        league_report["Nepodporovaný stav"] += 1
+                        continue
+
+                    date_changed = (
+                        existing.match_date != api_date
+                    )
+
+                    result_changed = (
+                        existing.played != result["played"]
+                        or existing.home_score != result["home_score"]
+                        or existing.away_score != result["away_score"]
+                    )
+
+                    if date_changed and result_changed:
+                        league_report["Změna data a výsledku"] += 1
+
+                    elif date_changed:
+                        league_report["Změna data"] += 1
+
+                    elif result_changed:
+                        league_report["Změna výsledku"] += 1
+
+                    else:
+                        league_report["Beze změny"] += 1
+
+                    continue
+
+                fixture_key = (
+                    home_team.id,
+                    away_team.id,
+                    api_date,
+                )
+
+                exact_candidates = [
+                    match
+                    for match in manual_by_fixture.get(
+                        fixture_key, []
+                    )
+                    if match.id not in used_manual_ids
+                ]
+
+                if len(exact_candidates) == 1:
+
+                    used_manual_ids.add(
+                        exact_candidates[0].id
+                    )
+
+                    league_report["Ruční přesná shoda"] += 1
+                    continue
+
+                if len(exact_candidates) > 1:
+                    league_report["Nejednoznačné ruční shody"] += 1
+                    continue
+
+                nearby_candidates = []
+
+                for offset in (-1, 1):
+
+                    nearby_date = (
+                        api_date + timedelta(days=offset)
+                    )
+
+                    nearby_key = (
+                        home_team.id,
+                        away_team.id,
+                        nearby_date,
+                    )
+
+                    nearby_candidates.extend([
+                        match
+                        for match in manual_by_fixture.get(
+                            nearby_key, []
+                        )
+                        if match.id not in used_manual_ids
+                    ])
+
+                if len(nearby_candidates) == 1:
+
+                    used_manual_ids.add(
+                        nearby_candidates[0].id
+                    )
+
+                    league_report["Možná ruční shoda ±1 den"] += 1
+                    continue
+
+                if len(nearby_candidates) > 1:
+                    league_report["Nejednoznačné ruční shody"] += 1
+                    continue
+
                 result = get_api_match_result(api_match)
 
                 if result is None:
                     league_report["Nepodporovaný stav"] += 1
                     continue
 
-                if existing is None:
-                    league_report["Nové zápasy"] += 1
-                    continue
-
-                date_changed = (
-                    existing.match_date != api_date
-                )
-
-                result_changed = (
-                    existing.played != result["played"]
-                    or existing.home_score != result["home_score"]
-                    or existing.away_score != result["away_score"]
-                )
-
-                if date_changed and result_changed:
-                    league_report["Změna data a výsledku"] += 1
-
-                elif date_changed:
-                    league_report["Změna data"] += 1
-
-                elif result_changed:
-                    league_report["Změna výsledku"] += 1
-
-                else:
-                    league_report["Beze změny"] += 1
+                league_report["Nové zápasy"] += 1
 
             report.append(league_report)
 
@@ -1011,4 +1113,3 @@ def preview_match_sync(season_name=SEASON_NAME):
         "leagues": report,
         "errors": errors,
     }
-
