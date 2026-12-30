@@ -802,5 +802,40 @@ def apply_match_date_corrections(season_name=SEASON_NAME):
         "message": "Opravena byla pouze data zápasů.",
     }
 
+def get_api_match_result(api_match):
+    """
+    Vrátí bezpečně zpracovaný stav a výsledek zápasu.
+    Zatím podporuje pouze FINISHED a TIMED.
+    """
 
+    status = api_match.get("status")
+    score = api_match.get("score") or {}
+    full_time = score.get("fullTime") or {}
+
+    if status == "FINISHED":
+
+        home_score = full_time.get("home")
+        away_score = full_time.get("away")
+
+        if (
+            not isinstance(home_score, int)
+            or not isinstance(away_score, int)
+        ):
+            return None
+
+        return {
+            "played": True,
+            "home_score": home_score,
+            "away_score": away_score,
+        }
+
+    if status == "TIMED":
+
+        return {
+            "played": False,
+            "home_score": None,
+            "away_score": None,
+        }
+
+    return None
 
