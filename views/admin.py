@@ -12,6 +12,7 @@ from core.match_import import (
     classify_match_import,
     diagnose_manual_matches,
     preview_match_date_corrections,
+    apply_match_date_corrections,
 )
 
 
@@ -455,4 +456,43 @@ def render():
 
         except Exception as exc:
             st.error(f"Náhled opravy selhal: {exc}")
+
+
+    st.divider()
+    st.subheader("Oprava dat ručních zápasů – 2026/2027")
+
+    st.warning(
+        "Tato operace změní pouze datum zápasů před 28. 11. 2026. "
+        "Výsledky, týmy, predikce a ostatní údaje zůstanou beze změny."
+    )
+
+    confirm_date_fix = st.checkbox(
+        "Potvrzuji opravu dat 527 ručních zápasů.",
+        key="confirm_date_fix_2026"
+    )
+
+    if st.button(
+        "Opravit data zápasů",
+        type="primary",
+        disabled=not confirm_date_fix
+    ):
+        try:
+            with st.spinner("Ověřuji a opravuji data zápasů..."):
+                result = apply_match_date_corrections()
+
+            if result["status"] == "success":
+                st.success(
+                    f"Hotovo. Opraveno {result['updated']} dat zápasů."
+                )
+                st.json(result)
+            else:
+                st.error("Oprava nebyla dokončena.")
+
+        except Exception as exc:
+            st.error(f"Oprava dat selhala: {exc}")
+
+
+
+
+
 
