@@ -642,6 +642,10 @@ def preview_match_date_corrections(season_name=SEASON_NAME):
                     "Nové datum": str(fixture["date"]),
                     "Rozdíl dní": difference,
                     "API ID": fixture["api_id"],
+                    "API domácí tým ID": fixture["home_team_id"],
+                    "API hostující tým ID": fixture["away_team_id"],
+                    "API season ID": fixture["season_id"],
+                    "API liga ID": fixture["league_id"],
                     "Stav": (
                         "Datum k opravě"
                         if difference != 0
