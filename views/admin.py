@@ -347,6 +347,59 @@ def render():
         except Exception as exc:
             st.error(f"Kontrola importu selhala: {exc}")
             
+        st.divider()
+    st.subheader("Náhled synchronizace zápasů – 2026/2027")
+
+    st.write(
+        "Porovná aktuální zápasy z API s databází. "
+        "Zobrazí nové zápasy, změny výsledků a termínů "
+        "a ruční zápasy, které se nemají přepisovat. "
+        "Tato kontrola nic nezapisuje."
+    )
+
+    if st.button("Zobrazit náhled synchronizace"):
+        try:
+            with st.spinner(
+                "Porovnávám zápasy všech pěti lig..."
+            ):
+                result = preview_match_sync()
+
+            if result["errors"]:
+                st.error("Některé kontroly nebylo možné dokončit.")
+
+                for error in result["errors"]:
+                    st.warning(error)
+
+            if result["leagues"]:
+                st.dataframe(
+                    result["leagues"],
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+                totals = {
+                    key: sum(
+                        row.get(key, 0)
+                        for row in result["leagues"]
+                    )
+                    for key in result["leagues"][0]
+                    if key != "Liga"
+                }
+
+                st.subheader("Celkový přehled")
+                st.json(totals)
+
+                if result["status"] == "ready":
+                    st.success(
+                        "Náhled synchronizace dokončen. "
+                        "Databáze nebyla změněna."
+                    )
+
+        except Exception as exc:
+            st.error(
+                f"Náhled synchronizace selhal: {exc}"
+            )
+            
 
     st.divider()
     st.subheader("Diagnostika ručních zápasů – 2026/2027")
