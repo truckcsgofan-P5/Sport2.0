@@ -585,6 +585,10 @@ def preview_match_date_corrections(season_name=SEASON_NAME):
                 api_by_pair.setdefault(pair, []).append({
                     "api_id": api_id,
                     "date": api_date,
+                    "home_team_id": home.id,
+                    "away_team_id": away.id,
+                    "season_id": season.id,
+                    "league_id": league.id,
                 })
 
             manual_by_pair = {}
