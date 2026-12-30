@@ -659,5 +659,82 @@ def preview_match_date_corrections(season_name=SEASON_NAME):
         "matches": report,
         "errors": errors,
     }
+    
+
+def apply_match_date_corrections(season_name=SEASON_NAME):
+    """
+    Opraví pouze datum 527 jednoznačně spárovaných ručních zápasů.
+    Před zápisem znovu ověří původní data a jedinečnost API ID.
+    Ostatní údaje zápasů nemění.
+    """
+
+    from datetime import date
+
+    cutoff_date = date(2026, 11, 28)
+
+    preview = preview_match_date_corrections(season_name)
+
+    if preview["status"] != "ready" or preview["errors"]:
+        raise RuntimeError(
+            "Náhled obsahuje chyby. Oprava nebyla provedena."
+        )
+
+    rows_to_update = [
+        row for row in preview["matches"]
+        if row["Stav"] == "Datum k opravě"
+    ]
+
+    api_ids = [row["API ID"] for row in rows_to_update]
+
+    if any(api_id is None for api_id in api_ids):
+        raise RuntimeError("Některý zápas nemá API ID.")
+
+    if len(api_ids) != len(set(api_ids)):
+        raise RuntimeError(
+            "API ID se opakuje. Oprava byla zastavena."
+        )
+
+    updated = 0
+
+    with SessionLocal() as db:
+        # Nejdříve ověřit všechny zápasy. Teprve potom cokoli změnit.
+        matches_to_update = []
+
+        for row in rows_to_update:
+            match = db.get(Match, row["ID zápasu"])
+
+            if match is None:
+                raise RuntimeError(
+                    f"Zápas ID {row['ID zápasu']} nebyl nalezen."
+                )
+
+            original_date = date.fromisoformat(row["Původní datum"])
+            new_date = date.fromisoformat(row["Nové datum"])
+
+            if (
+                match.external_id is not None
+                or match.match_date != original_date
+                or match.match_date >= cutoff_date
+            ):
+                raise RuntimeError(
+                    f"Zápas ID {match.id} se od náhledu změnil. "
+                    "Oprava byla zastavena."
+                )
+
+            matches_to_update.append((match, new_date))
+
+        # Změní se pouze sloupec match_date.
+        for match, new_date in matches_to_update:
+            match.match_date = new_date
+            updated += 1
+
+        db.commit()
+
+    return {
+        "status": "success",
+        "updated": updated,
+        "message": "Opravena byla pouze data zápasů.",
+    }
+
 
 
