@@ -161,6 +161,9 @@ def classify_match_import(season_name=SEASON_NAME):
                 
                 api_match.get("status")
                 api_match.get("score")
+                
+                print("API STATUS:", api_match.get("status"))
+                print("API SCORE:", api_match.get("score"))
 
                 if not isinstance(api_id, int):
                     unmatched_count += 1
