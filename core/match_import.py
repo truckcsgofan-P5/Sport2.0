@@ -721,6 +721,20 @@ def apply_match_date_corrections(season_name=SEASON_NAME):
                 raise RuntimeError(
                     f"Zápas ID {row['ID zápasu']} nebyl nalezen."
                 )
+            
+            season = db.get(Season, match.season_id)
+
+            if (
+                match.home_team_id != row["API domácí tým ID"]
+                or match.away_team_id != row["API hostující tým ID"]
+                or match.season_id != row["API season ID"]
+                or season is None
+                or season.league_id != row["API liga ID"]
+            ):
+                raise RuntimeError(
+                    f"Zápas ID {match.id} neodpovídá identitě "
+                    "zápasu z náhledu. Oprava byla zastavena."
+                ) 
 
             original_date = date.fromisoformat(row["Původní datum"])
             new_date = date.fromisoformat(row["Nové datum"])
