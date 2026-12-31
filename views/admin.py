@@ -383,7 +383,7 @@ def render():
                         for row in result["leagues"]
                     )
                     for key in result["leagues"][0]
-                    if key != "Liga"
+                    if key not in ("Liga", "Stavy API")
                 }
 
                 st.subheader("Celkový přehled")
