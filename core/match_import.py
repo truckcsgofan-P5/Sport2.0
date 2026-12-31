@@ -804,8 +804,8 @@ def apply_match_date_corrections(season_name=SEASON_NAME):
 
 def get_api_match_result(api_match):
     """
-    Vrátí bezpečně zpracovaný stav a výsledek zápasu.
-    Zatím podporuje pouze FINISHED a TIMED.
+    Bezpečně zpracuje stav a výsledek zápasu.
+    Podporuje FINISHED, TIMED a SCHEDULED.
     """
 
     status = api_match.get("status")
@@ -829,7 +829,7 @@ def get_api_match_result(api_match):
             "away_score": away_score,
         }
 
-    if status == "TIMED":
+    if status in ("TIMED", "SCHEDULED"):
 
         return {
             "played": False,
