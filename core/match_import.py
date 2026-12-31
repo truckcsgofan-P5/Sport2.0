@@ -945,6 +945,7 @@ def preview_match_sync(season_name=SEASON_NAME):
                 "Možná ruční shoda ±1 den": 0,
                 "Nejednoznačné ruční shody": 0,
                 "Nepodporovaný stav": 0,
+                "Stavy API": {},
                 "Nespárované": 0,
                 "Konflikty": 0,
             }
