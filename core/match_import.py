@@ -1127,3 +1127,327 @@ def preview_match_sync(season_name=SEASON_NAME):
         "leagues": report,
         "errors": errors,
     }
+    
+    
+    
+def apply_match_sync(
+    season_name=SEASON_NAME,
+    expected_new_count=1086,
+):
+    """
+    Provede bezpečnou synchronizaci zápasů z API.
+
+    - Vkládá nové zápasy.
+    - Aktualizuje pouze zápasy propojené přes external_id.
+    - Ruční zápasy nikdy nemění.
+    - Při nesrovnalostech zápis zastaví.
+    """
+
+    api_data = fetch_season_matches()
+
+    errors = []
+    new_matches = []
+    updates = []
+
+    with SessionLocal() as db:
+
+        all_matches = db.scalars(
+            select(Match)
+        ).all()
+
+        matches_by_external_id = {
+            match.external_id: match
+            for match in all_matches
+            if match.external_id is not None
+        }
+
+        seen_api_ids = set()
+
+        for code, league_name in LEAGUES.items():
+
+            league = db.scalar(
+                select(League).where(
+                    League.name == league_name
+                )
+            )
+
+            if league is None:
+                errors.append(
+                    f"{league_name}: liga nebyla nalezena."
+                )
+                continue
+
+            season = db.scalar(
+                select(Season).where(
+                    Season.league_id == league.id,
+                    Season.name == season_name,
+                )
+            )
+
+            if season is None:
+                errors.append(
+                    f"{league_name}: sezóna nebyla nalezena."
+                )
+                continue
+
+            teams = db.scalars(
+                select(Team).where(
+                    Team.season_id == season.id
+                )
+            ).all()
+
+            teams_by_external_id = {
+                team.external_id: team
+                for team in teams
+                if team.external_id is not None
+            }
+
+            manual_matches = [
+                match
+                for match in all_matches
+                if match.season_id == season.id
+                and match.external_id is None
+            ]
+
+            manual_by_fixture = {}
+
+            for match in manual_matches:
+
+                key = (
+                    match.home_team_id,
+                    match.away_team_id,
+                    match.match_date,
+                )
+
+                manual_by_fixture.setdefault(
+                    key, []
+                ).append(match)
+
+            used_manual_ids = set()
+
+            for api_match in api_data.get(code, []):
+
+                api_id = api_match.get("id")
+
+                if not isinstance(api_id, int):
+                    errors.append(
+                        f"{league_name}: neplatné API ID."
+                    )
+                    continue
+
+                if api_id in seen_api_ids:
+                    errors.append(
+                        f"Duplicitní API ID: {api_id}"
+                    )
+                    continue
+
+                seen_api_ids.add(api_id)
+
+                home_external_id = (
+                    api_match.get("homeTeam") or {}
+                ).get("id")
+
+                away_external_id = (
+                    api_match.get("awayTeam") or {}
+                ).get("id")
+
+                home_team = teams_by_external_id.get(
+                    home_external_id
+                )
+
+                away_team = teams_by_external_id.get(
+                    away_external_id
+                )
+
+                if home_team is None or away_team is None:
+                    errors.append(
+                        f"{league_name}: "
+                        f"nepodařilo se spárovat týmy "
+                        f"u zápasu API {api_id}."
+                    )
+                    continue
+
+                if home_team.id == away_team.id:
+                    errors.append(
+                        f"{league_name}: oba týmy jsou stejné "
+                        f"u API {api_id}."
+                    )
+                    continue
+
+                api_date = get_api_date(api_match)
+
+                if api_date is None:
+                    errors.append(
+                        f"{league_name}: neplatné datum "
+                        f"u API {api_id}."
+                    )
+                    continue
+
+                result = get_api_match_result(api_match)
+
+                if result is None:
+                    errors.append(
+                        f"{league_name}: nepodporovaný stav "
+                        f"u API {api_id}: "
+                        f"{api_match.get('status')}."
+                    )
+                    continue
+
+                existing = matches_by_external_id.get(api_id)
+
+                if existing is not None:
+
+                    if (
+                        existing.season_id != season.id
+                        or existing.home_team_id != home_team.id
+                        or existing.away_team_id != away_team.id
+                    ):
+                        errors.append(
+                            f"Konflikt propojeného zápasu "
+                            f"API {api_id}."
+                        )
+                        continue
+
+                    updates.append({
+                        "match": existing,
+                        "date": api_date,
+                        "result": result,
+                    })
+
+                    continue
+
+                fixture_key = (
+                    home_team.id,
+                    away_team.id,
+                    api_date,
+                )
+
+                exact_candidates = [
+                    match
+                    for match in manual_by_fixture.get(
+                        fixture_key, []
+                    )
+                    if match.id not in used_manual_ids
+                ]
+
+                if len(exact_candidates) > 1:
+                    errors.append(
+                        f"Více ručních shod pro API {api_id}."
+                    )
+                    continue
+
+                if len(exact_candidates) == 1:
+                    used_manual_ids.add(
+                        exact_candidates[0].id
+                    )
+                    continue
+
+                nearby_candidates = []
+
+                for offset in (-1, 1):
+
+                    nearby_date = (
+                        api_date + timedelta(days=offset)
+                    )
+
+                    nearby_key = (
+                        home_team.id,
+                        away_team.id,
+                        nearby_date,
+                    )
+
+                    nearby_candidates.extend([
+                        match
+                        for match in manual_by_fixture.get(
+                            nearby_key, []
+                        )
+                        if match.id not in used_manual_ids
+                    ])
+
+                if len(nearby_candidates) > 1:
+                    errors.append(
+                        f"Nejednoznačná ruční shoda "
+                        f"pro API {api_id}."
+                    )
+                    continue
+
+                if len(nearby_candidates) == 1:
+                    used_manual_ids.add(
+                        nearby_candidates[0].id
+                    )
+                    continue
+
+                new_matches.append(
+                    Match(
+                        season_id=season.id,
+                        match_date=api_date,
+                        home_team_id=home_team.id,
+                        away_team_id=away_team.id,
+                        played=result["played"],
+                        home_score=result["home_score"],
+                        away_score=result["away_score"],
+                        external_id=api_id,
+                    )
+                )
+
+        # Bezpečnostní kontroly před zápisem
+
+        if errors:
+            return {
+                "status": "error",
+                "errors": errors,
+                "inserted": 0,
+                "updated": 0,
+            }
+
+        if (
+            expected_new_count is not None
+            and len(new_matches) != expected_new_count
+        ):
+            return {
+                "status": "error",
+                "errors": [
+                    f"Očekáváno nových zápasů: "
+                    f"{expected_new_count}, "
+                    f"nalezeno: {len(new_matches)}. "
+                    f"Databáze nebyla změněna."
+                ],
+                "inserted": 0,
+                "updated": 0,
+            }
+
+        try:
+
+            for item in updates:
+
+                match = item["match"]
+                result = item["result"]
+
+                match.match_date = item["date"]
+                match.played = result["played"]
+                match.home_score = result["home_score"]
+                match.away_score = result["away_score"]
+
+            db.add_all(new_matches)
+
+            db.commit()
+
+            return {
+                "status": "success",
+                "inserted": len(new_matches),
+                "updated": len(updates),
+                "errors": [],
+            }
+
+        except Exception as exc:
+
+            db.rollback()
+
+            return {
+                "status": "error",
+                "inserted": 0,
+                "updated": 0,
+                "errors": [
+                    f"Synchronizace selhala: {exc}"
+                ],
+            }
