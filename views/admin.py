@@ -348,7 +348,7 @@ def render():
         except Exception as exc:
             st.error(f"Kontrola importu selhala: {exc}")
             
-        st.divider()
+    st.divider()
     st.subheader("Náhled synchronizace zápasů – 2026/2027")
 
     st.write(
@@ -399,6 +399,52 @@ def render():
         except Exception as exc:
             st.error(
                 f"Náhled synchronizace selhal: {exc}"
+            )
+            
+    st.divider()
+    st.subheader("Spuštění synchronizace zápasů")
+
+    st.warning(
+        "Synchronizace vloží nové zápasy a aktualizuje "
+        "již propojené zápasy. Ruční zápasy zachová."
+    )
+
+    confirm_sync = st.checkbox(
+        "Potvrzuji spuštění synchronizace sezóny 2026/2027."
+    )
+
+    if st.button(
+        "Spustit synchronizaci",
+        disabled=not confirm_sync
+    ):
+        try:
+            with st.spinner(
+                "Synchronizuji zápasy všech pěti lig..."
+            ):
+                result = apply_match_sync(
+                    expected_new_count=1086
+                )
+
+            if result["status"] == "success":
+                st.success("Synchronizace úspěšně dokončena.")
+
+                st.write(
+                    f"Nově vloženo: {result['inserted']}"
+                )
+
+                st.write(
+                    f"Aktualizováno: {result['updated']}"
+                )
+
+            else:
+                st.error("Synchronizace nebyla provedena.")
+
+                for error in result["errors"]:
+                    st.warning(error)
+
+        except Exception as exc:
+            st.error(
+                f"Synchronizace selhala: {exc}"
             )
             
 
