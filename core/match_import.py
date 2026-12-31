@@ -1010,6 +1010,12 @@ def preview_match_sync(season_name=SEASON_NAME):
 
                     if result is None:
                         league_report["Nepodporovaný stav"] += 1
+
+                        status = api_match.get("status") or "NEZNÁMÝ"
+
+                        league_report["Stavy API"][status] = (
+                            league_report["Stavy API"].get(status, 0) + 1
+                        )
                         continue
 
                     date_changed = (
