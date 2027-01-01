@@ -1132,7 +1132,7 @@ def preview_match_sync(season_name=SEASON_NAME):
     
 def apply_match_sync(
     season_name=SEASON_NAME,
-    expected_new_count=1086,
+    expected_new_count=None,
 ):
     """
     Provede bezpečnou synchronizaci zápasů z API.
