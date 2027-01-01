@@ -8,6 +8,7 @@ from core.security import hash_password
 from core.migration import import_legacy_json
 from core.football_data import fetch_competition_matches, LEAGUES
 from core.football_import import preview_team_mapping
+from analytics.predictions import generate_season_predictions
 from core.match_import import (
     classify_match_import,
     preview_match_sync,
@@ -597,7 +598,37 @@ def render():
         except Exception as exc:
             st.error(f"Oprava dat selhala: {exc}")
 
+    st.divider()
+    st.subheader("Hromadné predikce zápasů")
 
+    st.write(
+        "Vypočítá predikce všech neodehraných zápasů "
+        "sezóny 2026/2027 a uloží je do databáze."
+    )
+
+    confirm_predictions = st.checkbox(
+        "Potvrzuji výpočet predikcí sezóny 2026/2027."
+    )
+
+    if st.button(
+        "Vypočítat predikce celé sezóny",
+        disabled=not confirm_predictions
+    ):
+        try:
+            with st.spinner("Počítám predikce zápasů..."):
+                result = generate_season_predictions(
+                    season_id=sid
+                )
+
+            if result["status"] == "success":
+                st.success("Hromadné predikce dokončeny.")
+
+                st.write(f"Nové predikce: {result['created']}")
+                st.write(f"Aktualizované predikce: {result['updated']}")
+                st.write(f"Celkem zápasů: {result['total']}")
+
+        except Exception as exc:
+            st.error(f"Výpočet predikcí selhal: {exc}")
 
 
 
