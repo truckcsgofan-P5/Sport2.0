@@ -1,5 +1,8 @@
 import math
 from scipy.stats import poisson
+from core.db import SessionLocal
+from core.models import Team, Match, PredictionEvaluation
+from sqlalchemy import select
 
 
 def elo_ratings(teams, matches, initial=1500, k=24, home_advantage=65):
@@ -92,4 +95,76 @@ def predict_match(home_id, away_id, teams, matches):
         "elo_away": ratings.get(away_id, 1500),
     }
 
-generate_season_predictions(season_id)
+def generate_season_predictions(season_id):
+    """
+    Vypočítá a uloží predikce všech dosud neodehraných
+    zápasů vybrané sezóny.
+    """
+
+    with SessionLocal() as db:
+        teams = list(db.scalars(
+            select(Team).where(Team.season_id == season_id)
+        ))
+
+        matches = list(db.scalars(
+            select(Match).where(Match.season_id == season_id)
+        ))
+
+        upcoming = [m for m in matches if not m.played]
+
+        if not upcoming:
+            return {
+                "status": "success",
+                "created": 0,
+                "updated": 0,
+                "message": "Žádné neodehrané zápasy."
+            }
+
+        created = 0
+        updated = 0
+
+        try:
+            for match in upcoming:
+                result = predict_match(
+                    match.home_team_id,
+                    match.away_team_id,
+                    teams,
+                    matches
+                )
+
+                p = result["probabilities"]
+
+                evaluation = db.scalar(
+                    select(PredictionEvaluation).where(
+                        PredictionEvaluation.match_id == match.id
+                    )
+                )
+
+                if evaluation is None:
+                    evaluation = PredictionEvaluation(
+                        match_id=match.id,
+                        p_home=p["home"],
+                        p_draw=p["draw"],
+                        p_away=p["away"],
+                        brier_score=None
+                    )
+                    db.add(evaluation)
+                    created += 1
+                else:
+                    evaluation.p_home = p["home"]
+                    evaluation.p_draw = p["draw"]
+                    evaluation.p_away = p["away"]
+                    updated += 1
+
+            db.commit()
+
+            return {
+                "status": "success",
+                "created": created,
+                "updated": updated,
+                "total": len(upcoming)
+            }
+
+        except Exception:
+            db.rollback()
+            raise
