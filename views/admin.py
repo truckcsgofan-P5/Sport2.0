@@ -598,52 +598,55 @@ def render():
         except Exception as exc:
             st.error(f"Oprava dat selhala: {exc}")
 
-    st.divider()
-    st.subheader("Hromadné predikce zápasů")
+    
+st.divider()
+st.subheader("Hromadné predikce zápasů")
 
-    st.write(
-        "Vypočítá predikce všech neodehraných zápasů "
-        "sezóny 2026/2027 a uloží je do databáze."
-    )
+st.write(
+    "Vypočítá predikce všech neodehraných zápasů "
+    "sezóny 2026/2027 ve všech ligách a uloží je do databáze."
+)
 
-    confirm_predictions = st.checkbox(
-        "Potvrzuji výpočet predikcí sezóny 2026/2027."
-    )
+confirm_predictions = st.checkbox(
+    "Potvrzuji výpočet predikcí sezóny 2026/2027."
+)
 
-    if st.button(
-        "Vypočítat predikce celé sezóny",
-        disabled=not confirm_predictions
-    ):
-        try:
-            with st.spinner("Počítám predikce zápasů..."):
+if st.button(
+    "Vypočítat predikce celé sezóny",
+    disabled=not confirm_predictions
+):
+    try:
+        with st.spinner("Počítám predikce zápasů..."):
 
-                with SessionLocal() as db:
-                    season = db.scalar(
-                        select(Season).where(
-                            Season.name == "2026/2027"
-                        )
+            with SessionLocal() as db:
+                season_ids = list(db.scalars(
+                    select(Season.id).where(
+                        Season.name == "2026/2027"
                     )
+                ))
 
-                    if season is None:
-                        st.error(
-                            "Sezóna 2026/2027 nebyla nalezena."
-                        )
-                        st.stop()
+            if not season_ids:
+                st.error("Sezóna 2026/2027 nebyla nalezena.")
+                st.stop()
 
-                    season_id = season.id
+            total_created = 0
+            total_updated = 0
+            total_matches = 0
 
-                result = generate_season_predictions(
-                    season_id=season_id
-                )
+            for season_id in season_ids:
+                result = generate_season_predictions(season_id)
 
-            if result["status"] == "success":
-                st.success("Hromadné predikce dokončeny.")
+                total_created += result.get("created", 0)
+                total_updated += result.get("updated", 0)
+                total_matches += result.get("total", 0)
 
-                st.write(f"Nové predikce: {result['created']}")
-                st.write(f"Aktualizované predikce: {result['updated']}")
-                st.write(f"Celkem zápasů: {result['total']}")
+            st.success("Hromadné predikce dokončeny.")
 
-        except Exception as exc:
-            st.error(
-                f"Výpočet predikcí selhal: {exc}"
-            )
+            st.write(f"Nové predikce: {total_created}")
+            st.write(f"Aktualizované predikce: {total_updated}")
+            st.write(f"Celkem zápasů: {total_matches}")
+
+    except Exception as exc:
+        st.error(
+            f"Výpočet predikcí selhal: {exc}"
+        )
