@@ -91,3 +91,5 @@ def predict_match(home_id, away_id, teams, matches):
         "elo_home": ratings.get(home_id, 1500),
         "elo_away": ratings.get(away_id, 1500),
     }
+
+generate_season_predictions(season_id)
