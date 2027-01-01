@@ -3,7 +3,7 @@ import streamlit as st
 from sqlalchemy import select, delete
 
 from core.db import SessionLocal
-from core.models import User, LoginSession
+from core.models import User, LoginSession, Season
 from core.security import hash_password
 from core.migration import import_legacy_json
 from core.football_data import fetch_competition_matches, LEAGUES
@@ -616,8 +616,24 @@ def render():
     ):
         try:
             with st.spinner("Počítám predikce zápasů..."):
+
+                with SessionLocal() as db:
+                    season = db.scalar(
+                        select(Season).where(
+                            Season.name == "2026/2027"
+                        )
+                    )
+
+                    if season is None:
+                        st.error(
+                            "Sezóna 2026/2027 nebyla nalezena."
+                        )
+                        st.stop()
+
+                    season_id = season.id
+
                 result = generate_season_predictions(
-                    season_id=sid
+                    season_id=season_id
                 )
 
             if result["status"] == "success":
@@ -628,8 +644,6 @@ def render():
                 st.write(f"Celkem zápasů: {result['total']}")
 
         except Exception as exc:
-            st.error(f"Výpočet predikcí selhal: {exc}")
-
-
-
-
+            st.error(
+                f"Výpočet predikcí selhal: {exc}"
+            )
