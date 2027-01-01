@@ -422,9 +422,7 @@ def render():
             with st.spinner(
                 "Synchronizuji zápasy všech pěti lig..."
             ):
-                result = apply_match_sync(
-                    expected_new_count=1086
-                )
+                result = apply_match_sync()
 
             if result["status"] == "success":
                 st.success("Synchronizace úspěšně dokončena.")
