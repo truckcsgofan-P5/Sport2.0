@@ -91,6 +91,32 @@ class PredictionEvaluation(Base):
     brier_score: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
+class PredictionHistory(Base):
+    __tablename__ = "prediction_history"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    match_id: Mapped[int] = mapped_column(
+        ForeignKey("matches.id", ondelete="CASCADE"),
+        index=True
+    )
+
+    p_home: Mapped[float] = mapped_column(Float)
+    p_draw: Mapped[float] = mapped_column(Float)
+    p_away: Mapped[float] = mapped_column(Float)
+
+    predicted_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        default=datetime.utcnow,
+        index=True
+    )
+
+    brier_score: Mapped[float | None] = mapped_column(
+        Float,
+        nullable=True
+    )
+
+
 class LoginSession(Base):
     __tablename__ = "login_sessions"
 
