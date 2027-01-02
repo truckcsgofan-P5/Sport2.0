@@ -802,10 +802,15 @@ def apply_match_date_corrections(season_name=SEASON_NAME):
         "message": "Opravena byla pouze data zápasů.",
     }
 
+
 def get_api_match_result(api_match):
     """
     Bezpečně zpracuje stav a výsledek zápasu.
-    Podporuje FINISHED, TIMED a SCHEDULED.
+
+    Podporuje:
+    - FINISHED
+    - TIMED, SCHEDULED
+    - IN_PLAY, PAUSED, EXTRA_TIME, PENALTY_SHOOTOUT
     """
 
     status = api_match.get("status")
@@ -829,7 +834,14 @@ def get_api_match_result(api_match):
             "away_score": away_score,
         }
 
-    if status in ("TIMED", "SCHEDULED"):
+    if status in (
+        "TIMED",
+        "SCHEDULED",
+        "IN_PLAY",
+        "PAUSED",
+        "EXTRA_TIME",
+        "PENALTY_SHOOTOUT",
+    ):
 
         return {
             "played": False,
@@ -838,6 +850,7 @@ def get_api_match_result(api_match):
         }
 
     return None
+
     
 def preview_match_sync(season_name=SEASON_NAME):
     """
