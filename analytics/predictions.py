@@ -1,9 +1,13 @@
 import math
 from scipy.stats import poisson
 from core.db import SessionLocal
-from core.models import Team, Match, PredictionEvaluation
 from sqlalchemy import select
-
+from core.models import (
+    Team,
+    Match,
+    PredictionEvaluation,
+    PredictionHistory,
+)
 
 def elo_ratings(teams, matches, initial=1500, k=24, home_advantage=65):
     ratings = {t.id: float(initial) for t in teams}
@@ -95,10 +99,11 @@ def predict_match(home_id, away_id, teams, matches):
         "elo_away": ratings.get(away_id, 1500),
     }
 
+
 def generate_season_predictions(season_id):
     """
-    Vypočítá a uloží predikce všech dosud neodehraných
-    zápasů vybrané sezóny.
+    Vypočítá predikce neodehraných zápasů.
+    Každý přepočet uloží také do historie.
     """
 
     with SessionLocal() as db:
@@ -117,11 +122,13 @@ def generate_season_predictions(season_id):
                 "status": "success",
                 "created": 0,
                 "updated": 0,
+                "history_created": 0,
                 "message": "Žádné neodehrané zápasy."
             }
 
         created = 0
         updated = 0
+        history_created = 0
 
         try:
             for match in upcoming:
@@ -134,6 +141,19 @@ def generate_season_predictions(season_id):
 
                 p = result["probabilities"]
 
+                # Uložení nové historické verze
+                history = PredictionHistory(
+                    match_id=match.id,
+                    p_home=p["home"],
+                    p_draw=p["draw"],
+                    p_away=p["away"],
+                    brier_score=None
+                )
+
+                db.add(history)
+                history_created += 1
+
+                # Aktualizace aktuální predikce
                 evaluation = db.scalar(
                     select(PredictionEvaluation).where(
                         PredictionEvaluation.match_id == match.id
@@ -150,6 +170,7 @@ def generate_season_predictions(season_id):
                     )
                     db.add(evaluation)
                     created += 1
+
                 else:
                     evaluation.p_home = p["home"]
                     evaluation.p_draw = p["draw"]
@@ -162,9 +183,17 @@ def generate_season_predictions(season_id):
                 "status": "success",
                 "created": created,
                 "updated": updated,
+                "history_created": history_created,
                 "total": len(upcoming)
             }
 
         except Exception:
             db.rollback()
             raise
+
+
+
+
+
+
+
