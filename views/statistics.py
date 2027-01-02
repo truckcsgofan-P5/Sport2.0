@@ -3,9 +3,15 @@ import plotly.express as px
 import pandas as pd
 from sqlalchemy import select
 from core.db import SessionLocal
-from core.models import Season, Team, Match, PredictionEvaluation
 from analytics.standings import build_standings
 from core.repository import season_options
+from core.models import (
+    Season,
+    Team,
+    Match,
+    PredictionEvaluation,
+    PredictionHistory,
+)
 
 
 def render():
@@ -150,6 +156,60 @@ def render():
             st.dataframe(evaluation_rows, use_container_width=True, hide_index=True)
         else:
             st.info("Zatím nejsou vyhodnocené predikce. V Predikčním centru nejprve vypočítej predikci naplánovaného zápasu; po zadání výsledku se automaticky vyhodnotí.")
+
+        
+        st.divider()
+
+        st.markdown(
+            '<div class="ss-section-head">'
+            '<span class="ss-section-mark"></span>'
+            '<div><div class="ss-section-title">Historie predikcí</div>'
+            '<div class="ss-section-sub">Vývoj pravděpodobností při jednotlivých přepočtech modelu</div>'
+            '</div></div>',
+            unsafe_allow_html=True,
+        )
+
+        history_rows = db.execute(
+            select(PredictionHistory, Match)
+            .join(Match, PredictionHistory.match_id == Match.id)
+            .where(Match.season_id == sid)
+            .order_by(PredictionHistory.predicted_at.desc())
+        ).all()
+
+        if history_rows:
+            history_data = []
+
+            for history, match in history_rows:
+                history_data.append({
+                    "Vypočítáno": history.predicted_at,
+                    "Datum zápasu": match.match_date,
+                    "Zápas": (
+                        f"{match.home_team.name} – "
+                        f"{match.away_team.name}"
+                    ),
+                    "Výsledek": (
+                        f"{match.home_score}:{match.away_score}"
+                        if match.played else "Neodehráno"
+                    ),
+                    "Predikce 1": f"{history.p_home * 100:.1f}%",
+                    "Predikce X": f"{history.p_draw * 100:.1f}%",
+                    "Predikce 2": f"{history.p_away * 100:.1f}%",
+                })
+
+            st.metric("Uložené historické predikce", len(history_rows))
+
+            st.dataframe(
+                history_data,
+                use_container_width=True,
+                hide_index=True,
+            )
+
+        else:
+            st.info(
+                "Historie zatím neobsahuje žádné záznamy. "
+                "Spusť hromadný přepočet predikcí."
+            )
+
 
         st.divider()
         st.markdown('<div class="ss-section-head"><span class="ss-section-mark"></span><div><div class="ss-section-title">Historické porovnání sezón</div><div class="ss-section-sub">Srovnání vývoje napříč ročníky stejné soutěže</div></div></div>', unsafe_allow_html=True)
